@@ -215,11 +215,11 @@ function viewDevisList(root) {
   const f = { tous: () => true, brouillon: d => d.statut === "brouillon", envoye: d => d.statut === "envoye", accepte: d => d.statut === "accepte", refuse: d => d.statut === "refuse" };
   const list = db.devis.filter(f[dvFilter]).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
   const pending = db.devis.filter(d => d.statut === "envoye");
-  root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("new", "Nouveau devis", "plus", "primary")) +
+  root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("import", "Importer des devis", "up") + btn("new", "Nouveau devis", "plus", "primary")) +
     `<div class="toolbar">${chips([["tous", "Tous"], ["brouillon", "Brouillons"], ["envoye", "Envoyés"], ["accepte", "Acceptés"], ["refuse", "Refusés"]], dvFilter)}</div>
-    <div class="card flush">${list.length ? `<table class="t hover"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Date</th><th class="r">Total TTC</th><th>État</th></tr></thead><tbody>${list.map(d => `<tr data-href="#/devis/${d.id}"><td><a href="#/devis/${d.id}">${esc(d.numero)}</a></td><td><b>${esc(clientName(clientOf(d)))}</b><small>${esc(d.objet || "Sans objet")}</small></td><td class="hide-s">${fdate(d.date)}</td><td class="r">${eur(totals(d).ttc)}</td><td>${badge(d.statut)}</td></tr>`).join("")}</tbody></table>` : empty("Aucun devis ici.", btn("new", "Créer un devis", "plus", "primary"))}</div>`;
+    <div class="card flush">${list.length ? `<table class="t hover"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Date</th><th class="r">Total TTC</th><th>État</th></tr></thead><tbody>${list.map(d => `<tr data-href="#/devis/${d.id}"><td><a href="#/devis/${d.id}">${esc(d.numero)}</a>${d.importe ? `<small>Importé${d.pdf ? " · PDF" : ""}</small>` : ""}</td><td><b>${esc(clientName(clientOf(d)))}</b><small>${esc(d.objet || "Sans objet")}</small></td><td class="hide-s">${fdate(d.date)}</td><td class="r">${eur(totals(d).ttc)}</td><td>${badge(d.statut)}</td></tr>`).join("")}</tbody></table>` : empty("Aucun devis ici.", btn("new", "Créer un devis", "plus", "primary"))}</div>`;
   rowLinks(root);
-  on(root, { new: () => newDevis(), chip: k => { dvFilter = k; render(); } });
+  on(root, { new: () => newDevis(), import: () => importDevis(), chip: k => { dvFilter = k; render(); } });
 }
 
 // Éditeur commun aux devis et aux factures en brouillon
@@ -372,6 +372,7 @@ function viewDevisEdit(root, id) {
   root.innerHTML = head(`Devis ${d.numero}`, `${esc(clientName(clientOf(d)))}${chantierOf(d) ? " · " + esc(chantierOf(d).nom) : ""}`,
     `<label class="stsel"><span class="sr">État</span><select data-h="statut" aria-label="État du devis">${["brouillon", "envoye", "accepte", "refuse"].map(s => `<option value="${s}" ${d.statut === s ? "selected" : ""}>${STATUTS[s][0]}</option>`).join("")}</select></label>` +
     (["brouillon", "envoye"].includes(d.statut) ? btn("signer", "Faire signer", "sign", "primary") : "") + btn("print", "Imprimer / PDF", "print") + btn("send", "Envoyer", "mail") + `<button class="ib" data-act="more" aria-label="Plus d'actions">${ICON.more}</button>`, "devis") + `
+  ${d.importe ? `<div class="banner">${ICON.up}<div>Devis importé le ${fdate(d.importe)}${d.pdf ? ` depuis « ${esc(d.pdfNom || "PDF")} »` : ""}.</div>${d.pdf ? btn("pdf", "Voir le PDF d'origine", "quote") : ""}</div>` : ""}
   ${d.signature ? `<div class="banner ok">${ICON.sign}<div>Signé sur place le ${fdate(d.signeLe)}${d.signataire ? " par " + esc(d.signataire) : ""}.</div><img class="fsig" src="${d.signature}" alt="Signature du client"></div>` : ""}
   ${d.statut === "accepte" ? `<div class="banner ok">${ICON.check}<div><b>Devis accepté.</b> ${facs.length ? `Facturé : ${facs.map(f => `<a href="#/facture/${f.id}">${esc(f.numero || "brouillon")}</a>`).join(", ")}.` : "Vous pouvez planifier les travaux et facturer."}</div><div class="acts">${btn("planif", "Planifier", "cal")}${btn("acompte", "Facture d'acompte", "invoice")}${btn("solde", facs.length ? "Facture de solde" : "Facturer", "invoice", "primary")}</div></div>` : ""}
   ${locked ? `<p class="mut">Ce devis a été facturé : il n'est plus modifiable. Dupliquez-le pour en faire une variante.</p>` : ""}
@@ -384,6 +385,7 @@ function viewDevisEdit(root, id) {
   on(root, Object.assign(ed, {
     print: () => printDoc(d, "devis"),
     signer: () => signerDevis(d),
+    pdf: () => openPDF(d),
     send: () => sendDoc(d, "devis"),
     planif: () => planifierDevis(d),
     acompte: () => factureAcompte(d),
