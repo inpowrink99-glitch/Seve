@@ -46,7 +46,9 @@ const CATALOGUE_BASE = [
 ];
 
 function defaultCatalogue() {
-  return CATALOGUE_BASE.map(([categorie, libelle, unite, pu, tva, temps, sap]) => ({ id: uid(), categorie, libelle, unite, pu, tva, temps, sap }));
+  // Prix d'achat des fournitures estimé par catégorie (modifiable ouvrage par ouvrage)
+  const PART = { Entretien: 0.03, Taille: 0.02, "Évacuation": 0.35, "Création": 0.4, Plantation: 0.5, "Maçonnerie": 0.45, Arrosage: 0.45, "Clôture": 0.5, Divers: 0.3 };
+  return CATALOGUE_BASE.map(([categorie, libelle, unite, pu, tva, temps, sap]) => ({ id: uid(), categorie, libelle, unite, pu, pa: round2(pu * (PART[categorie] || 0.3)), tva, temps, sap }));
 }
 
 function seedDemo() {
@@ -59,7 +61,7 @@ function seedDemo() {
   });
   d.catalogue = defaultCatalogue();
   const cat = l => d.catalogue.find(c => c.libelle.startsWith(l));
-  const line = (l, qte) => { const c = cat(l); return { id: uid(), type: "ligne", libelle: c.libelle, unite: c.unite, qte, pu: c.pu, tva: c.tva, temps: c.temps, sap: c.sap }; };
+  const line = (l, qte) => { const c = cat(l); return { id: uid(), type: "ligne", libelle: c.libelle, unite: c.unite, qte, pu: c.pu, pa: c.pa, tva: c.tva, temps: c.temps, sap: c.sap }; };
   const titre = t => ({ id: uid(), type: "titre", libelle: t });
 
   const e1 = { id: uid(), nom: "Équipe Création", couleur: "#2f7d4a" }, e2 = { id: uid(), nom: "Équipe Entretien", couleur: "#2563a8" };
@@ -95,7 +97,7 @@ function seedDemo() {
       titre("Engazonnement et massifs"), line("Engazonnement par semis", 240), line("Pose de toile", 60), line("Paillage écorces", 60), line("Plantation d'arbuste", 18), line("Bordure acier", 35),
       titre("Terrasse"), line("Terrasse en dalles", 22)] });
   const D2 = dv({ numero: nextNumber("devis", addDays(t, -6)), clientId: c5.id, chantierId: s5.id, date: addDays(t, -6), validite: addDays(t, 24), objet: "Terrasse bois et allée gravillonnée", statut: "envoye",
-    lignes: [line("Terrasse bois", 28), line("Allée gravillonnée", 25), line("Bordure béton", 30), line("Évacuation des déchets", 4)] });
+    lignes: [line("Terrasse bois", 28), line("Allée gravillonnée", 25), line("Bordure béton", 30), line("Évacuation des déchets", 4), Object.assign(line("Arrosage automatique", 1), { option: true }), Object.assign(line("Programmateur", 1), { option: true })] });
   const D3 = dv({ numero: nextNumber("devis", addDays(t, -2)), clientId: c4.id, chantierId: s4.id, date: addDays(t, -2), validite: addDays(t, 28), objet: "Fleurissement et paillage place de l'église", statut: "brouillon",
     lignes: [line("Vivaces en godet", 140), line("Paillage écorces", 120), line("Arrosage automatique", 2)] });
   d.devis = [D1, D2, D3];
@@ -149,6 +151,7 @@ function seedDemo() {
   for (const x of ints) if (x.date < t) x.statut = "fait";
   d.interventions = ints;
   seedTerrain(d, t);
+  seedPlus(d, t);
   d.depenses = [
     { id: uid(), date: addDays(t, -30), chantierId: s1.id, libelle: "Terre végétale 15 m³", montant: 540 },
     { id: uid(), date: addDays(t, -12), chantierId: s1.id, libelle: "Dalles grès cérame 24 m²", montant: 1180 }
@@ -204,5 +207,34 @@ function seedTerrain(d, t) {
     { id: uid(), at: at(day1, 15, 40), employeId: sarah.id, chantierId: ch("Espaces verts").id, type: "supplement", texte: "Le gardien demande un devis pour abattre le bouleau mort près du parking (environ 12 m).", photo: demoPhoto("Bouleau mort – parking", "#9aa7a0", "#5b5b4f"), statut: "ouvert", reponse: "" },
     { id: uid(), at: at(day1, 11, 5), employeId: tom.id, chantierId: ch("Entretien annuel").id, type: "probleme", texte: "Portail fermé, la cliente ne répond pas. On repasse jeudi ?", photo: null, statut: "traite", reponse: "Oui, je l'ai eue au téléphone : elle laisse le portail ouvert jeudi." },
     { id: uid(), at: at(day1, 16, 30), employeId: julien.id, chantierId: ch("Création").id, type: "info", texte: "Lit de sable de la terrasse terminé. Pose des dalles prévue demain.", photo: null, statut: "traite", reponse: "Parfait, merci Julien." }
+  ];
+}
+
+// Exemple : matériel, fournisseurs, commandes et absences.
+function seedPlus(d, t) {
+  const [e1, e2] = d.equipes;
+  const emp = n => d.employes.find(e => e.nom.startsWith(n));
+  const ch = n => d.chantiers.find(s => s.nom.startsWith(n));
+  d.materiel = [
+    { id: uid(), nom: "Tondeuse autoportée", categorie: "Tondeuse autoportée", marque: "Kubota G23", numero: "KB-23-0412", equipeId: e2.id, etat: "ok", compteur: 1180, unite: "h", prochainEntretien: addDays(t, 6), prochainControle: "", achat: "2021-03-15", valeur: 14500, notes: "Vidange toutes les 100 h.", entretiens: [{ id: uid(), date: addDays(t, -95), libelle: "Vidange, filtres, affûtage des lames", cout: 210 }] },
+    { id: uid(), nom: "Camion benne Iveco", categorie: "Véhicule", marque: "Iveco Daily 35C", numero: "GH-512-PL", equipeId: e1.id, etat: "ok", compteur: 86400, unite: "km", prochainEntretien: addDays(t, 60), prochainControle: addDays(t, -3), achat: "2019-06-01", valeur: 38000, notes: "", entretiens: [{ id: uid(), date: addDays(t, -140), libelle: "Révision 80 000 km", cout: 540 }] },
+    { id: uid(), nom: "Taille-haie thermique", categorie: "Taille-haie", marque: "Stihl HS 82", numero: "", equipeId: e2.id, etat: "panne", compteur: "", unite: "h", prochainEntretien: "", prochainControle: "", notes: "Ne démarre plus, carburateur ?", entretiens: [] },
+    { id: uid(), nom: "Mini-pelle 1,8 t", categorie: "Mini-pelle", marque: "Kubota KX018", numero: "MP-018-77", equipeId: e1.id, etat: "ok", compteur: 2310, unite: "h", prochainEntretien: addDays(t, 45), prochainControle: addDays(t, 120), notes: "VGP annuelle.", entretiens: [] },
+    { id: uid(), nom: "Débroussailleuse", categorie: "Débroussailleuse", marque: "Stihl FS 410", numero: "", equipeId: e2.id, etat: "ok", compteur: "", unite: "h", prochainEntretien: addDays(t, 30), prochainControle: "", notes: "", entretiens: [] }
+  ];
+  const f1 = { id: uid(), nom: "Pépinières du Beaujolais", categorie: "Pépinière", contact: "Anne", tel: "04 74 00 00 01", email: "commandes@pepinieres-exemple.fr", adresse: "Route de Villefranche, 69400 Gleizé", notes: "Remise pro 15 %." };
+  const f2 = { id: uid(), nom: "Négoce Matériaux Azergues", categorie: "Matériaux", contact: "Comptoir", tel: "04 78 00 00 02", email: "", adresse: "ZA des Prés, 69380 Lozanne", notes: "Livraison le lendemain si commande avant 15 h." };
+  const f3 = { id: uid(), nom: "Terres et Amendements du Rhône", categorie: "Terre et amendements", contact: "", tel: "04 78 00 00 03", email: "", adresse: "", notes: "" };
+  d.fournisseurs = [f1, f2, f3];
+  db = d;
+  const C = o => Object.assign({ id: uid(), numero: nextNumber("commande", o.date), notes: "" }, o);
+  d.commandes = [
+    C({ fournisseurId: f2.id, chantierId: ch("Création").id, date: addDays(t, -14), livraison: addDays(t, -12), statut: "recue", lignes: [{ libelle: "Dalles grès cérame 60×60", qte: 24, unite: "m²", pu: 42 }, { libelle: "Sable stabilisé", qte: 2, unite: "t", pu: 85 }] }),
+    C({ fournisseurId: f1.id, chantierId: ch("Création").id, date: addDays(t, -2), livraison: t, statut: "commandee", lignes: [{ libelle: "Photinia Red Robin C10", qte: 10, unite: "u", pu: 14.5 }, { libelle: "Abelia grandiflora C5", qte: 8, unite: "u", pu: 9.8 }, { libelle: "Écorces de pin 10/25", qte: 5, unite: "m³", pu: 38 }] }),
+    C({ fournisseurId: f3.id, chantierId: ch("Création").id, date: t, livraison: addDays(t, 1), statut: "a_commander", lignes: [{ libelle: "Terre végétale criblée", qte: 3, unite: "m³", pu: 36 }] })
+  ];
+  d.absences = [
+    { id: uid(), employeId: emp("Tom").id, du: addDays(t, 1), au: addDays(t, 1), motif: "Formation", note: "Journée CFA" },
+    { id: uid(), employeId: emp("Kevin").id, du: addDays(mondayOf(t), 14), au: addDays(mondayOf(t), 18), motif: "Congés payés", note: "" }
   ];
 }

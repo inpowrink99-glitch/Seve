@@ -47,7 +47,7 @@ function emptyDB() {
       mentionsFacture: "Pas d'escompte pour paiement anticipé. En cas de retard, pénalités au taux de 3 fois le taux d'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement (art. L441-10 du Code de commerce)."
     },
     counters: {}, clients: [], chantiers: [], catalogue: [], devis: [], factures: [],
-    contrats: [], equipes: [], employes: [], interventions: [], intemperies: [], depenses: [], retours: []
+    contrats: [], equipes: [], employes: [], interventions: [], intemperies: [], depenses: [], retours: [], materiel: [], fournisseurs: [], commandes: [], absences: []
   };
 }
 function migrate(d) {
@@ -89,17 +89,20 @@ function nextNumber(kind, date) {
   db.counters[kind] = db.counters[kind] || {};
   const n = (db.counters[kind][y] || 0) + 1;
   db.counters[kind][y] = n;
-  const p = kind === "devis" ? db.settings.prefixDevis : db.settings.prefixFacture;
+  const p = kind === "devis" ? db.settings.prefixDevis : kind === "commande" ? "BC" : db.settings.prefixFacture;
   return `${p}-${y}-${String(n).padStart(4, "0")}`;
 }
 
 /* ---------- Calculs de pièces (devis / factures) ---------- */
 function totals(doc) {
-  const lignes = (doc.lignes || []).filter(l => l.type !== "titre");
+  const all = (doc.lignes || []).filter(l => l.type !== "titre");
+  const lignes = all.filter(l => !l.option);
+  const options = all.filter(l => l.option);
   const remise = (+doc.remise || 0) / 100;
   const tvas = {};
-  let ht = 0, htSap = 0, mo = 0;
+  let ht = 0, htSap = 0, mo = 0, achats = 0;
   for (const l of lignes) {
+    achats += (+l.qte || 0) * (+l.pa || 0);
     const lht = round2((+l.qte || 0) * (+l.pu || 0));
     const net = lht * (1 - remise);
     ht += lht;
@@ -111,7 +114,20 @@ function totals(doc) {
   const htNet = round2(ht - remiseMt);
   const tvaLines = Object.entries(tvas).map(([t, base]) => ({ taux: +t, base: round2(base), montant: round2(base * t / 100) })).sort((a, b) => b.taux - a.taux);
   const tva = round2(tvaLines.reduce((s, x) => s + x.montant, 0));
-  return { ht: round2(ht), remiseMt, htNet, tvaLines, tva, ttc: round2(htNet + tva), sapTTC: round2(htSap), heures: round2(mo) };
+  const optionsHT = round2(options.reduce((s, l) => s + (+l.qte || 0) * (+l.pu || 0), 0));
+  return { ht: round2(ht), remiseMt, htNet, tvaLines, tva, ttc: round2(htNet + tva), sapTTC: round2(htSap), heures: round2(mo), achats: round2(achats), optionsHT, nbOptions: options.length };
+}
+// Coût horaire moyen chargé des salariés (sert à estimer la marge des devis)
+const coutHoraireMoyen = () => { const e = db.employes.filter(x => +x.cout); return e.length ? e.reduce((s, x) => s + +x.cout, 0) / e.length : 25; };
+function margeDevis(doc) {
+  const t = totals(doc), mo = t.heures * coutHoraireMoyen(), marge = t.htNet - t.achats - mo;
+  return { achats: t.achats, mo: round2(mo), marge: round2(marge), taux: t.htNet ? marge / t.htNet * 100 : 0 };
+}
+function downloadCSV(name, rows) {
+  const cell = v => typeof v === "number" ? String(round2(v)).replace(".", ",") : `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const paid = f => round2((f.paiements || []).reduce((s, p) => s + (+p.montant || 0), 0));
 const resteDu = f => round2(totals(f).ttc - paid(f));
@@ -259,5 +275,9 @@ const ICON = {
   more: ic('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
   search: ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
   euro: ic('<path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10h9M4 14h9"/>'),
+  tool: ic('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.2-.6-.6-2.2z"/>'),
+  box: ic('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
+  clock: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  chart: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   sign: ic('<path d="M3 17c3-1 4-9 7-9s-1 9 2 9 3-4 5-4 2 3 4 3"/><path d="M3 21h18"/>')
 };

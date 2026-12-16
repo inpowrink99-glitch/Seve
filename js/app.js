@@ -10,12 +10,16 @@ const NAV = [
   ["devis", "Devis", "quote"],
   ["factures", "Factures", "invoice"],
   ["contrats", "Contrats d'entretien", "repeat"],
+  ["achats", "Achats", "box"],
+  ["materiel", "Matériel", "tool"],
+  ["heures", "Heures et absences", "clock"],
+  ["stats", "Statistiques", "chart"],
   ["catalogue", "Ouvrages et prix", "book"],
   ["equipe", "Équipes", "team"],
   ["reglages", "Réglages", "gear"]
 ];
 const TABS = [["dashboard", "Accueil", "home"], ["planning", "Planning", "cal"], ["terrain", "Terrain", "phone"], ["devis", "Devis", "quote"], ["plus", "Plus", "more"]];
-const PARENT = { client: "clients", chantier: "chantiers", devisEdit: "devis", facture: "factures", attestations: "factures" };
+const PARENT = { client: "clients", chantier: "chantiers", devisEdit: "devis", facture: "factures", attestations: "factures", commande: "achats" };
 
 function route() {
   const parts = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
@@ -30,6 +34,7 @@ function shell() {
   <div id="shell">
     <aside id="side">
       <div class="logo">${LOGO}<div><b>Sève</b><small>${esc(db.settings.societe)}</small></div></div>
+      <button class="sbtn" data-search>${ICON.search}<span>Rechercher</span><kbd>/</kbd></button>
       <nav>${NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ICON[i]}<span>${l}</span></a>`).join("")}</nav>
       <div class="side-foot">Données enregistrées sur cet appareil</div>
     </aside>
@@ -39,12 +44,14 @@ function shell() {
   <div id="printzone"></div>
   <div id="tip" role="tooltip"></div>`);
   $('[data-tab="plus"]').addEventListener("click", e => { e.preventDefault(); plusMenu(); });
+  $("[data-search]").addEventListener("click", () => openSearch());
 }
 const LOGO = `<svg class="lg" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--brand)"/><path d="M20 31V19" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M20 19c-6.5 0-9.5-4-9.5-9.5 6.5 0 9.5 4 9.5 9.5Z" fill="#cfe9b8"/><path d="M20 23.5c5.5 0 8.5-3 8.5-8.5-5.5 0-8.5 3-8.5 8.5Z" fill="#fff"/></svg>`;
 
 function plusMenu() {
-  modal("Menu", `<div class="menu-grid">${NAV.map(([k, l, i]) => `<a href="#/${k}" class="menu-it">${ICON[i]}<span>${l}</span></a>`).join("")}</div>`).then(() => {});
+  modal("Menu", `<button class="sbtn full" data-s2>${ICON.search}<span>Rechercher un client, un devis…</span></button><div class="menu-grid">${NAV.map(([k, l, i]) => `<a href="#/${k}" class="menu-it">${ICON[i]}<span>${l}</span></a>`).join("")}</div>`).then(() => {});
   $$(".menu-it").forEach(a => a.addEventListener("click", () => modal.current?.close(null)));
+  $("[data-s2]").addEventListener("click", () => { modal.current?.close(null); setTimeout(openSearch, 0); });
 }
 
 function render() {
@@ -94,6 +101,9 @@ function viewDashboard(root) {
   const taux = accepted + refused ? Math.round(accepted / (accepted + refused) * 100) : null;
   const ajd = db.interventions.filter(i => i.date === t && i.statut !== "annule");
   const aRelancer = enAttente.filter(d => d.date <= addDays(t, -7));
+  const alMat = alertesMateriel();
+  const aRecevoir = db.commandes.filter(c => c.statut === "commandee" && c.livraison && c.livraison <= t);
+  const absAjd = db.absences.filter(a => a.du <= t && a.au >= t);
   const contratsAFacturer = db.contrats.filter(c => c.actif && inSeason(c, +t.slice(5, 7)) && !(c.factures || {})[ym]);
   const h = new Date().getHours();
   const hello = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
@@ -116,7 +126,10 @@ function viewDashboard(root) {
         ${retard.map(f => `<li><div><b>Relancer ${esc(clientName(clientOf(f)))}</b><small>Facture ${esc(f.numero)} · échue le ${fdate(f.echeance)} · ${eur(resteDu(f))}</small></div><button class="btn sm" data-act="relance" data-id="${f.id}">${ICON.mail}<span>Relancer</span></button></li>`).join("")}
         ${aRelancer.map(d => `<li><div><b>Relancer le devis ${esc(d.numero)}</b><small>${esc(clientName(clientOf(d)))} · envoyé le ${fdate(d.date)} · ${eur(totals(d).ttc)} TTC</small></div><a class="btn sm" href="#/devis/${d.id}">Ouvrir</a></li>`).join("")}
         ${contratsAFacturer.map(c => `<li><div><b>Facturer le contrat ${esc(c.libelle)}</b><small>${esc(clientName(clientOf(c)))} · ${MOIS[+t.slice(5, 7) - 1]} · ${eur(c.montantHT)} HT</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>`).join("")}
-        ${!retard.length && !aRelancer.length && !contratsAFacturer.length ? `<li class="mut">Tout est à jour.</li>` : ""}
+        ${aRecevoir.map(c => `<li><div><b>Livraison attendue : commande ${esc(c.numero)}</b><small>${esc(byId("fournisseurs", c.fournisseurId)?.nom || "")} · ${fdate(c.livraison)}${chantierOf(c) ? " · " + esc(chantierOf(c).nom) : ""}</small></div><a class="btn sm" href="#/commande/${c.id}">Ouvrir</a></li>`).join("")}
+        ${alMat.map(a => `<li><div><b>${esc(a.m.nom)}</b><small>${esc(a.txt)}</small></div><a class="btn sm" href="#/materiel">Matériel</a></li>`).join("")}
+        ${absAjd.length ? `<li><div><b>Absents aujourd'hui</b><small>${absAjd.map(a => `${esc(byId("employes", a.employeId)?.nom || "")} (${esc(a.motif)})`).join(", ")}</small></div><a class="btn sm" href="#/heures">Heures</a></li>` : ""}
+        ${!retard.length && !aRelancer.length && !contratsAFacturer.length && !aRecevoir.length && !alMat.length && !absAjd.length ? `<li class="mut">Tout est à jour.</li>` : ""}
       </ul>
     </section>
   </div>
@@ -130,6 +143,7 @@ function viewDashboard(root) {
     relance: id => relanceFacture(byId("factures", id)),
     repondre: id => repondreRetour(byId("retours", id)),
     regle: id => { const r = byId("retours", id); r.statut = "traite"; r.traiteLe = new Date().toISOString(); toast("Marqué comme réglé"); rerender(); },
+    cmdRetour: id => { const r = byId("retours", id); r.statut = "traite"; r.reponse = r.reponse || "C'est commandé, livraison prévue sur le chantier."; save(); newCommande({ chantierId: r.chantierId, lignes: [{ libelle: r.texte.slice(0, 120), qte: 1, unite: "u", pu: 0 }], notes: "Suite au signalement de " + (byId("employes", r.employeId)?.nom || "l'équipe") }); },
     devisRetour: id => { const r = byId("retours", id); const ch = byId("chantiers", r.chantierId); r.statut = "traite"; r.reponse = r.reponse || "Devis en préparation."; save(); newDevis(ch?.clientId, ch?.id); },
     zoomPh: (id, el) => modal("Photo", `<img class="zoom" src="${el.src}" alt="">`, { wide: true })
   });
@@ -169,7 +183,7 @@ function retourHTML(r, office) {
     <p>${esc(r.texte).replace(/\n/g, "<br>")}</p>
     ${r.photo ? `<img class="rph" src="${r.photo}" alt="Photo jointe" data-act="zoomPh">` : ""}
     ${r.reponse ? `<p class="rep"><b>Bureau :</b> ${esc(r.reponse)}</p>` : ""}
-    ${office && r.statut !== "traite" ? `<div class="acts">${btn("repondre", "Répondre", "mail", "sm").replace('data-act="repondre"', `data-act="repondre" data-id="${r.id}"`)}${r.type === "supplement" && ch ? btn("devisRetour", "Faire le devis", "quote", "sm").replace('data-act="devisRetour"', `data-act="devisRetour" data-id="${r.id}"`) : ""}${btn("regle", "Réglé", "check", "sm ok").replace('data-act="regle"', `data-act="regle" data-id="${r.id}"`)}</div>` : ""}
+    ${office && r.statut !== "traite" ? `<div class="acts">${btn("repondre", "Répondre", "mail", "sm").replace('data-act="repondre"', `data-act="repondre" data-id="${r.id}"`)}${r.type === "materiel" ? btn("cmdRetour", "Commander", "box", "sm").replace('data-act="cmdRetour"', `data-act="cmdRetour" data-id="${r.id}"`) : ""}${r.type === "supplement" && ch ? btn("devisRetour", "Faire le devis", "quote", "sm").replace('data-act="devisRetour"', `data-act="devisRetour" data-id="${r.id}"`) : ""}${btn("regle", "Réglé", "check", "sm ok").replace('data-act="regle"', `data-act="regle" data-id="${r.id}"`)}</div>` : ""}
   </div>`;
 }
 function filTerrain() {
@@ -256,7 +270,7 @@ function viewPlanning(root) {
   root.innerHTML = head("Planning", sub, `<div class="seg"><button class="btn" data-act="prev" aria-label="Semaine précédente">${ICON.left}</button><button class="btn" data-act="now">Cette semaine</button><button class="btn" data-act="next" aria-label="Semaine suivante">${ICON.right}</button></div>${btn("add", "Intervention", "plus", "primary")}`) + `
   <div class="plan" style="--rows:${rows.length}">
     <div class="pc corner"></div>
-    ${days.map(d => { const rain = db.intemperies.includes(d); return `<div class="pc dh ${d === today() ? "today" : ""} ${rain ? "rain" : ""}"><span>${JOURS[(parseISO(d).getDay() + 6) % 7]} ${parseISO(d).getDate()}</span><button class="ib sm ${rain ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="${rain ? "Retirer l'intempérie" : "Marquer une intempérie"}" title="${rain ? "Intempérie : cliquer pour retirer" : "Marquer une intempérie"}">${ICON.rain}</button></div>`; }).join("")}
+    ${days.map(d => { const rain = db.intemperies.includes(d); return `<div class="pc dh ${d === today() ? "today" : ""} ${rain ? "rain" : ""}"><span>${JOURS[(parseISO(d).getDay() + 6) % 7]} ${parseISO(d).getDate()}${(() => { const ab = db.absences.filter(a => a.du <= d && a.au >= d); return ab.length ? `<small class="absd" title="${esc(ab.map(a => byId("employes", a.employeId)?.nom + " : " + a.motif).join(", "))}">${ab.length} absent${ab.length > 1 ? "s" : ""}</small>` : ""; })()}</span><button class="ib sm ${rain ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="${rain ? "Retirer l'intempérie" : "Marquer une intempérie"}" title="${rain ? "Intempérie : cliquer pour retirer" : "Marquer une intempérie"}">${ICON.rain}</button></div>`; }).join("")}
     ${rows.map(r => `<div class="pc rh"><span class="dot" style="background:${r.couleur}"></span>${esc(r.nom)}</div>${days.map(d => `<div class="pc cell ${db.intemperies.includes(d) ? "rain" : ""}" data-day="${d}" data-eq="${r.id}">${ints.filter(i => i.date === d && (i.equipeId || "") === r.id).map(card).join("")}<button class="addc" data-act="addAt" data-id="${d}|${r.id}" aria-label="Ajouter le ${fdate(d)}">${ICON.plus}</button></div>`).join("")}`).join("")}
   </div>
   <div class="plan-m">
@@ -309,7 +323,8 @@ async function editIntervention(it, defaults = {}) {
   ];
   if (it && !it.chantierId) fields[0].options = chantierOptions();
   if (it?.chantierId && !fields[0].options.some(o => o[0] === it.chantierId)) fields[0].options.push([it.chantierId, chantierOf(it)?.nom || "?"]);
-  const extra = it && (it.photos?.length || it.signature || it.pointages?.length) ? `<div class="fld full"><label>Retour du terrain</label>${interRecap(it)}</div>` : "";
+  const extra = (it && (it.photos?.length || it.signature || it.pointages?.length) ? `<div class="fld full"><label>Retour du terrain</label>${interRecap(it)}</div>` : "") + (it?.statut === "fait" ? `<div class="fld full"><button type="button" class="btn" data-bon>${ICON.print}<span>Imprimer le bon d'intervention</span></button></div>` : "");
+  if (it?.statut === "fait") setTimeout(() => modal.current?.querySelector("[data-bon]")?.addEventListener("click", () => printBon(it)), 0);
   const r = await formModal(it ? "Intervention" : "Nouvelle intervention", fields, it || defaults, {
     extra, onDelete: it ? () => { db.interventions = db.interventions.filter(x => x !== it); rerender(); } : null
   });
@@ -473,7 +488,8 @@ const VIEWS = {
   dashboard: viewDashboard, planning: viewPlanning, terrain: viewTerrain,
   clients: viewClients, client: viewClient, chantiers: viewChantiers, chantier: viewChantier,
   devis: viewDevisList, devisEdit: viewDevisEdit, factures: viewFactures, facture: viewFacture, attestations: viewAttestations,
-  contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages
+  contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages,
+  achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats
 };
 
 (async function start() {

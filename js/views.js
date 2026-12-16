@@ -168,7 +168,7 @@ function viewChantier(root, id) {
     ${s.photos.length ? `<div class="thumbs lg">${s.photos.map(p => `<figure><img src="${p.data}" alt="${esc(p.legende || "")}" data-act="zoom" data-id="${p.id}"><figcaption>${fdate(p.date)}${p.legende ? " · " + esc(p.legende) : ""}</figcaption></figure>`).join("")}</div>` : `<p class="mut">Les photos prises en mode terrain arrivent ici. Pratique pour les avant/après.</p>`}
   </section>
   <div class="cols">
-    <section class="card"><div class="ch"><h2>Interventions</h2></div>${ints.length ? `<ul class="list">${ints.map(i => `<li data-act="int" data-id="${i.id}" class="click"><div><b>${fdate(i.date)} · ${esc(i.libelle)}</b><small>${esc(byId("equipes", i.equipeId)?.nom || "Sans équipe")} · ${num(i.duree, 1)} h${i.photos?.length ? " · " + i.photos.length + " photo(s)" : ""}${i.signature ? " · signé" : ""}</small></div>${badge(i.statut)}</li>`).join("")}</ul>` : `<p class="mut">Aucune intervention.</p>`}</section>
+    <section class="card"><div class="ch"><h2>Interventions</h2></div>${ints.length ? `<ul class="list">${ints.map(i => `<li data-act="int" data-id="${i.id}" class="click"><div><b>${fdate(i.date)} · ${esc(i.libelle)}</b><small>${esc(byId("equipes", i.equipeId)?.nom || "Sans équipe")} · ${num(i.duree, 1)} h${i.photos?.length ? " · " + i.photos.length + " photo(s)" : ""}${i.signature ? " · signé" : ""}</small></div>${i.statut === "fait" ? `<button class="ib sm" data-act="bon" data-id="${i.id}" aria-label="Imprimer le bon d'intervention" title="Bon d'intervention">${ICON.print}</button>` : ""}${badge(i.statut)}</li>`).join("")}</ul>` : `<p class="mut">Aucune intervention.</p>`}</section>
     <section class="card"><div class="ch"><h2>Devis et factures</h2></div>${docList(dvs, "devis")}${fcs.length ? docList(fcs, "facture") : ""}</section>
   </div>`;
   on(root, {
@@ -176,6 +176,7 @@ function viewChantier(root, id) {
     devis: () => newDevis(s.clientId, s.id),
     plan: () => editIntervention(null, { chantierId: s.id, date: today() }),
     int: id => editIntervention(byId("interventions", id)),
+    bon: id => printBon(byId("interventions", id)),
     depense: async () => {
       const v = await formModal("Achat ou dépense", [{ k: "libelle", label: "Libellé", req: true, full: true, ph: "Ex. : 12 m³ de terre végétale" }, { k: "montant", label: "Montant HT (€)", type: "number", req: true }, { k: "date", label: "Date", type: "date", def: today() }]);
       if (v) { db.depenses.push(Object.assign({ id: uid(), chantierId: s.id }, v)); rerender(); }
@@ -227,8 +228,8 @@ function docEditor(doc, kind, locked) {
   const L = doc.lignes;
   const rows = L.map((l, i) => l.type === "titre"
     ? `<div class="lrow titre" data-i="${i}"><input data-k="libelle" value="${esc(l.libelle)}" aria-label="Titre de section" ${locked ? "disabled" : ""}>${locked ? `<div class="c-a"></div>` : lineTools(i)}</div>`
-    : `<div class="lrow" data-i="${i}">
-        <textarea data-k="libelle" rows="1" aria-label="Désignation" ${locked ? "disabled" : ""}>${esc(l.libelle)}</textarea>
+    : `<div class="lrow ${l.option ? "opt" : ""}" data-i="${i}">
+        <div class="c-d">${l.option ? `<span class="optag">Option</span>` : ""}<textarea data-k="libelle" rows="1" aria-label="Désignation" ${locked ? "disabled" : ""}>${esc(l.libelle)}</textarea></div>
         <label class="c-q"><span>Qté</span><input data-k="qte" type="number" step="any" inputmode="decimal" value="${l.qte}" ${locked ? "disabled" : ""}></label>
         <label class="c-u"><span>Unité</span><input data-k="unite" value="${esc(l.unite)}" list="unites" ${locked ? "disabled" : ""}></label>
         <label class="c-p"><span>PU HT</span><input data-k="pu" type="number" step="any" inputmode="decimal" value="${l.pu}" ${locked ? "disabled" : ""}></label>
@@ -244,7 +245,7 @@ function docEditor(doc, kind, locked) {
   <datalist id="unites">${["m²", "ml", "m³", "u", "h", "jour", "forfait", "kg", "t"].map(u => `<option value="${u}">`).join("")}</datalist>
   ${locked ? "" : `<div class="acts addl">${btn("addCat", "Ouvrage de la bibliothèque", "book", "primary")}${btn("addMetre", "Métré", "calc")}${btn("addLine", "Ligne libre", "plus")}${btn("addTitle", "Titre de section", "plus", "ghost")}</div>`}`;
 }
-const lineTools = i => `<div class="c-a"><button class="ib sm" data-act="up" data-id="${i}" aria-label="Monter">${ICON.up}</button><button class="ib sm" data-act="down" data-id="${i}" aria-label="Descendre">${ICON.down}</button><button class="ib sm" data-act="del" data-id="${i}" aria-label="Supprimer la ligne">${ICON.trash}</button></div>`;
+const lineTools = i => `<div class="c-a"><button class="ib sm" data-act="opt" data-id="${i}" aria-label="Mettre en option ou non" title="En option : affichée sur le devis mais non comptée dans le total"><span class="optb">opt.</span></button><button class="ib sm" data-act="up" data-id="${i}" aria-label="Monter">${ICON.up}</button><button class="ib sm" data-act="down" data-id="${i}" aria-label="Descendre">${ICON.down}</button><button class="ib sm" data-act="del" data-id="${i}" aria-label="Supprimer la ligne">${ICON.trash}</button></div>`;
 function totalsPanel(doc, kind) {
   const t = totals(doc);
   const jours = t.heures ? Math.ceil(t.heures / 16 * 2) / 2 : 0;
@@ -256,8 +257,10 @@ function totalsPanel(doc, kind) {
     ${kind === "facture" && doc.statut !== "brouillon" ? `<div><dt>Déjà payé</dt><dd>${eur(paid(doc))}</dd></div><div class="ttc"><dt>Reste à payer</dt><dd>${eur(resteDu(doc))}</dd></div>` : ""}
     ${kind === "devis" && doc.acompte ? `<div class="mut"><dt>Acompte à la commande (${num(doc.acompte, 0)} %)</dt><dd>${eur(t.ttc * doc.acompte / 100)}</dd></div>` : ""}
     ${t.sapTTC && db.settings.sapActif && clientOf(doc)?.type === "particulier" ? `<div class="sap"><dt>Crédit d'impôt estimé pour le client (50 %)</dt><dd>${eur(Math.min(t.sapTTC, 5000) / 2)}</dd></div>` : ""}
+    ${t.nbOptions ? `<div class="mut"><dt>${t.nbOptions} option(s) non comprise(s)</dt><dd>+ ${eur(t.optionsHT)} HT</dd></div>` : ""}
     ${t.heures ? `<div class="mut"><dt>Main-d'œuvre estimée</dt><dd>${num(t.heures, 1)} h ≈ ${num(jours, 1)} j à 2</dd></div>` : ""}
-  </dl>`;
+  </dl>
+  ${kind === "devis" && t.htNet ? (() => { const m = margeDevis(doc); return `<div class="marge ${m.taux < 15 ? "low" : ""}"><p class="mut sm">Pour vous uniquement, pas imprimé</p><dl class="totals"><div><dt>Fournitures (prix d'achat)</dt><dd>− ${eur(m.achats)}</dd></div><div><dt>Main-d'œuvre (${num(t.heures, 1)} h × ${eur(coutHoraireMoyen())})</dt><dd>− ${eur(m.mo)}</dd></div><div class="ttc"><dt>Marge estimée</dt><dd>${eur(m.marge)} · ${num(m.taux, 0)} %</dd></div></dl></div>`; })() : ""}`;
 }
 function bindEditor(root, doc, kind) {
   const L = doc.lignes;
@@ -290,12 +293,13 @@ function bindEditor(root, doc, kind) {
     down: i => { i = +i; if (i < L.length - 1) { [L[i + 1], L[i]] = [L[i], L[i + 1]]; struct(); } },
     del: i => { L.splice(+i, 1); struct(); },
     addLine: () => { L.push({ id: uid(), type: "ligne", libelle: "", unite: "u", qte: 1, pu: 0, tva: +db.settings.tvaDefaut, temps: 0, sap: false }); struct(); setTimeout(() => { const t = $$(".lrow textarea", root).pop(); t?.focus(); }, 0); },
+    opt: i => { const l = L[+i]; if (l.type !== "titre") { l.option = !l.option; toast(l.option ? "Ligne en option : non comptée dans le total" : "Ligne comprise dans le total"); struct(); } },
     addTitle: () => { L.push({ id: uid(), type: "titre", libelle: "Nouvelle section" }); struct(); },
     addCat: () => pickCatalogue(doc),
     addMetre: () => metre(doc)
   };
 }
-const lineFromCat = (c, qte = 1) => ({ id: uid(), type: "ligne", libelle: c.libelle, unite: c.unite, qte, pu: c.pu, tva: c.tva, temps: c.temps || 0, sap: !!c.sap });
+const lineFromCat = (c, qte = 1) => ({ id: uid(), type: "ligne", libelle: c.libelle, unite: c.unite, qte, pu: c.pu, pa: +c.pa || 0, tva: c.tva, temps: c.temps || 0, sap: !!c.sap });
 async function pickCatalogue(doc) {
   let added = 0;
   const cats = [...new Set(db.catalogue.map(c => c.categorie))];
@@ -367,7 +371,8 @@ function viewDevisEdit(root, id) {
   const locked = d.statut === "accepte" && facs.length > 0;
   root.innerHTML = head(`Devis ${d.numero}`, `${esc(clientName(clientOf(d)))}${chantierOf(d) ? " · " + esc(chantierOf(d).nom) : ""}`,
     `<label class="stsel"><span class="sr">État</span><select data-h="statut" aria-label="État du devis">${["brouillon", "envoye", "accepte", "refuse"].map(s => `<option value="${s}" ${d.statut === s ? "selected" : ""}>${STATUTS[s][0]}</option>`).join("")}</select></label>` +
-    btn("print", "Imprimer / PDF", "print") + btn("send", "Envoyer", "mail") + `<button class="ib" data-act="more" aria-label="Plus d'actions">${ICON.more}</button>`, "devis") + `
+    (["brouillon", "envoye"].includes(d.statut) ? btn("signer", "Faire signer", "sign", "primary") : "") + btn("print", "Imprimer / PDF", "print") + btn("send", "Envoyer", "mail") + `<button class="ib" data-act="more" aria-label="Plus d'actions">${ICON.more}</button>`, "devis") + `
+  ${d.signature ? `<div class="banner ok">${ICON.sign}<div>Signé sur place le ${fdate(d.signeLe)}${d.signataire ? " par " + esc(d.signataire) : ""}.</div><img class="fsig" src="${d.signature}" alt="Signature du client"></div>` : ""}
   ${d.statut === "accepte" ? `<div class="banner ok">${ICON.check}<div><b>Devis accepté.</b> ${facs.length ? `Facturé : ${facs.map(f => `<a href="#/facture/${f.id}">${esc(f.numero || "brouillon")}</a>`).join(", ")}.` : "Vous pouvez planifier les travaux et facturer."}</div><div class="acts">${btn("planif", "Planifier", "cal")}${btn("acompte", "Facture d'acompte", "invoice")}${btn("solde", facs.length ? "Facture de solde" : "Facturer", "invoice", "primary")}</div></div>` : ""}
   ${locked ? `<p class="mut">Ce devis a été facturé : il n'est plus modifiable. Dupliquez-le pour en faire une variante.</p>` : ""}
   <div class="editor">
@@ -378,6 +383,7 @@ function viewDevisEdit(root, id) {
   const ed = bindEditor(root, d, "devis");
   on(root, Object.assign(ed, {
     print: () => printDoc(d, "devis"),
+    signer: () => signerDevis(d),
     send: () => sendDoc(d, "devis"),
     planif: () => planifierDevis(d),
     acompte: () => factureAcompte(d),
@@ -391,6 +397,18 @@ function viewDevisEdit(root, id) {
       if (r === "delete" && await confirmBox("Supprimer le devis", `Supprimer le devis ${d.numero} ?`, "Supprimer", true)) { db.devis = db.devis.filter(x => x !== d); save(); go("devis"); }
     }
   }));
+}
+async function signerDevis(d) {
+  const t = totals(d);
+  setTimeout(() => sigPad($(".sigpad")), 0);
+  const r = await modal("Signature du devis " + d.numero, `<form class="grid2" onsubmit="return false">
+    <div class="fld full"><p class="big">${esc(d.objet || "Devis")} · ${eur(t.ttc)} TTC</p><p class="mut sm">En signant, le client accepte le devis « bon pour accord »${d.acompte ? `, avec un acompte de ${num(d.acompte)} % (${eur(t.ttc * d.acompte / 100)})` : ""}.</p></div>
+    ${fieldHTML({ k: "signataire", label: "Nom du signataire", req: true, full: true, def: clientName(clientOf(d)) })}
+    <div class="fld full"><label>Signature</label><canvas class="sigpad" width="600" height="220" aria-label="Zone de signature"></canvas><button type="button" class="btn sm ghost" data-clear>Effacer</button></div>
+  </form>`, { actions: [{ label: "Annuler", cls: "ghost", value: () => null }, { label: "Valider la signature", cls: "primary", value: w => { const c = w.querySelector("canvas"); if (!c.dataset.drawn) { toast("Le client doit signer"); return false; } return { signataire: w.querySelector('[name="signataire"]').value, sig: c.toDataURL("image/png") }; } }] });
+  if (!r) return;
+  Object.assign(d, { signature: r.sig, signataire: r.signataire, signeLe: today(), statut: "accepte" });
+  toast("Devis signé et accepté"); rerender();
 }
 async function planifierDevis(d) {
   const t = totals(d);
@@ -423,7 +441,7 @@ async function factureAcompte(d) {
   db.factures.push(f); d.factureIds.push(f.id); save(); go("facture/" + f.id);
 }
 function factureSolde(d) {
-  const lignes = JSON.parse(JSON.stringify(d.lignes)).map(l => Object.assign(l, { id: uid() }));
+  const lignes = JSON.parse(JSON.stringify(d.lignes.filter(l => !l.option))).map(l => Object.assign(l, { id: uid() }));
   for (const fid of d.factureIds) {
     const a = byId("factures", fid);
     if (!a || a.type !== "acompte" || a.statut === "brouillon") continue;
@@ -448,11 +466,11 @@ function viewFactures(root) {
   const f = { tous: () => true, apayer: x => ["emise", "partiel", "retard"].includes(factureStatut(x)), retard: x => factureStatut(x) === "retard", payee: x => factureStatut(x) === "payee", brouillon: x => x.statut === "brouillon" };
   const list = db.factures.filter(f[fcFilter]).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.numero || "").localeCompare(a.numero || ""));
   const du = db.factures.filter(f.apayer).reduce((s, x) => s + resteDu(x), 0);
-  root.innerHTML = head("Factures", `${eur(du)} TTC à encaisser`, `<a class="btn" href="#/attestations">${ICON.quote}<span>Attestations fiscales</span></a>` + btn("new", "Nouvelle facture", "plus", "primary")) +
+  root.innerHTML = head("Factures", `${eur(du)} TTC à encaisser`, `<a class="btn" href="#/attestations">${ICON.quote}<span>Attestations fiscales</span></a>` + btn("compta", "Export comptable", "down") + btn("new", "Nouvelle facture", "plus", "primary")) +
     `<div class="toolbar">${chips([["tous", "Toutes"], ["apayer", "À payer"], ["retard", "En retard"], ["payee", "Payées"], ["brouillon", "Brouillons"]], fcFilter)}</div>
     <div class="card flush">${list.length ? `<table class="t hover"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Échéance</th><th class="r">TTC</th><th class="r hide-s">Reste dû</th><th>État</th></tr></thead><tbody>${list.map(x => `<tr data-href="#/facture/${x.id}"><td><a href="#/facture/${x.id}">${esc(x.numero || "Brouillon")}</a>${x.type === "acompte" ? `<small>Acompte</small>` : x.type === "avoir" ? `<small>Avoir</small>` : ""}</td><td><b>${esc(clientName(clientOf(x)))}</b><small>${esc(x.objet || "")}</small></td><td class="hide-s">${fdate(x.echeance)}</td><td class="r">${eur(totals(x).ttc)}</td><td class="r hide-s">${x.statut === "brouillon" ? "" : eur(resteDu(x))}</td><td>${badge(factureStatut(x))}</td></tr>`).join("")}</tbody></table>` : empty("Aucune facture ici.")}</div>`;
   rowLinks(root);
-  on(root, { new: () => newFacture(), chip: k => { fcFilter = k; render(); } });
+  on(root, { new: () => newFacture(), chip: k => { fcFilter = k; render(); }, compta: () => exportCompta() });
 }
 function viewFacture(root, id) {
   const f = byId("factures", id);
@@ -625,6 +643,7 @@ async function editOuvrage(o) {
     { k: "unite", label: "Unité", req: true, def: "u", ph: "m², ml, u, h, forfait…" },
     { k: "pu", label: "Prix unitaire HT (€)", type: "number", req: true },
     { k: "tva", label: "TVA", type: "select", options: [[20, "20 %"], [10, "10 %"], [5.5, "5,5 %"], [0, "0 %"]], def: db.settings.tvaDefaut },
+    { k: "pa", label: "Prix d'achat des fournitures par unité (€ HT)", type: "number", def: 0, help: "Sert à calculer la marge des devis. 0 pour de la main-d'œuvre seule." },
     { k: "temps", label: "Temps de main-d'œuvre par unité (h)", type: "number", def: 0, help: "Sert à estimer la durée des chantiers." },
     { k: "sap", label: "Éligible au crédit d'impôt (petits travaux de jardinage)", type: "checkbox" }
   ];
@@ -640,7 +659,7 @@ function viewCatalogue(root) {
     const cats = [...new Set(db.catalogue.map(c => c.categorie))];
     $(".res", root).innerHTML = cats.map(cat => {
       const items = db.catalogue.filter(c => c.categorie === cat && (c.libelle + " " + cat).toLowerCase().includes(q.toLowerCase()));
-      return items.length ? `<section class="card flush"><h2 class="cath">${esc(cat)}</h2><table class="t hover"><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Prix HT</th><th class="r hide-s">Temps / unité</th><th class="hide-s">SAP</th></tr></thead><tbody>${items.map(c => `<tr data-act="edit" data-id="${c.id}" class="click"><td>${esc(c.libelle)}</td><td>${esc(c.unite)}</td><td class="r">${eur(c.pu)}</td><td class="r hide-s">${c.temps ? num(c.temps * 60, 1) + " min" : "—"}</td><td class="hide-s">${c.sap ? "Oui" : ""}</td></tr>`).join("")}</tbody></table></section>` : "";
+      return items.length ? `<section class="card flush"><h2 class="cath">${esc(cat)}</h2><table class="t hover"><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Prix HT</th><th class="r hide-s">Achat</th><th class="r hide-s">Temps / unité</th><th class="hide-s">SAP</th></tr></thead><tbody>${items.map(c => `<tr data-act="edit" data-id="${c.id}" class="click"><td>${esc(c.libelle)}</td><td>${esc(c.unite)}</td><td class="r">${eur(c.pu)}</td><td class="r hide-s">${c.pa ? eur(c.pa) : "—"}</td><td class="r hide-s">${c.temps ? num(c.temps * 60, 1) + " min" : "—"}</td><td class="hide-s">${c.sap ? "Oui" : ""}</td></tr>`).join("")}</tbody></table></section>` : "";
     }).join("") || empty("Aucun ouvrage.");
   };
   root.innerHTML = head("Ouvrages et prix", `${db.catalogue.length} ouvrages · vos prix de référence pour les devis`, btn("hausse", "Revaloriser les prix", "euro") + btn("new", "Nouvel ouvrage", "plus", "primary")) +
@@ -748,8 +767,9 @@ function docPrintHTML(doc, kind) {
     <h1>${title} n° ${esc(doc.numero || "BROUILLON")}</h1>
     <p class="pmeta">Date : ${fdate(doc.date)}${kind === "devis" ? ` · Valable jusqu'au ${fdate(doc.validite)}` : ` · Échéance : ${fdate(doc.echeance)}`}${ch ? `<br>Lieu des travaux : ${esc(ch.nom)}, ${esc(fullAddr(ch))}` : ""}${doc.objet ? `<br><b>Objet : ${esc(doc.objet)}</b>` : ""}</p>
     <table class="pt"><thead><tr><th>Désignation</th><th class="r">Qté</th><th>Unité</th><th class="r">PU HT</th><th class="r">TVA</th><th class="r">Total HT</th></tr></thead><tbody>
-    ${doc.lignes.map(l => l.type === "titre" ? `<tr class="ptit"><td colspan="6">${esc(l.libelle)}</td></tr>` : `<tr><td>${esc(l.libelle).replace(/\n/g, "<br>")}${sapLines && l.sap ? " *" : ""}</td><td class="r">${num(l.qte)}</td><td>${esc(l.unite)}</td><td class="r">${eur(l.pu)}</td><td class="r">${num(l.tva, 1)} %</td><td class="r">${eur((+l.qte || 0) * (+l.pu || 0))}</td></tr>`).join("")}
+    ${doc.lignes.filter(l => !l.option).map(l => l.type === "titre" ? `<tr class="ptit"><td colspan="6">${esc(l.libelle)}</td></tr>` : `<tr><td>${esc(l.libelle).replace(/\n/g, "<br>")}${sapLines && l.sap ? " *" : ""}</td><td class="r">${num(l.qte)}</td><td>${esc(l.unite)}</td><td class="r">${eur(l.pu)}</td><td class="r">${num(l.tva, 1)} %</td><td class="r">${eur((+l.qte || 0) * (+l.pu || 0))}</td></tr>`).join("")}
     </tbody></table>
+    ${doc.lignes.some(l => l.option) ? `<table class="pt popt"><thead><tr><th colspan="6">Options proposées (non comprises dans le total)</th></tr></thead><tbody>${doc.lignes.filter(l => l.option).map(l => `<tr><td>${esc(l.libelle).replace(/\n/g, "<br>")}</td><td class="r">${num(l.qte)}</td><td>${esc(l.unite)}</td><td class="r">${eur(l.pu)}</td><td class="r">${num(l.tva, 1)} %</td><td class="r">${eur((+l.qte || 0) * (+l.pu || 0))}</td></tr>`).join("")}</tbody></table>` : ""}
     <div class="ptot"><table>
       <tr><td>Total HT</td><td class="r">${eur(t.ht)}</td></tr>
       ${t.remiseMt ? `<tr><td>Remise ${num(doc.remise)} %</td><td class="r">− ${eur(t.remiseMt)}</td></tr><tr><td>Net HT</td><td class="r">${eur(t.htNet)}</td></tr>` : ""}
@@ -760,7 +780,7 @@ function docPrintHTML(doc, kind) {
     </table></div>
     ${sapLines ? `<p class="psap">* Prestations de petits travaux de jardinage ouvrant droit, pour un particulier, à un crédit d'impôt de 50 % des sommes payées (article 199 sexdecies du CGI), dans la limite de 5 000 € de dépenses par an et par foyer. Montant éligible : ${eur(t.sapTTC)} TTC, soit un crédit d'impôt estimé de ${eur(Math.min(t.sapTTC, 5000) / 2)}.</p>` : ""}
     ${doc.notes ? `<p class="pnotes">${esc(doc.notes).replace(/\n/g, "<br>")}</p>` : ""}
-    ${kind === "devis" ? `<p class="pment">${esc(s.mentionsDevis)}</p><div class="psign"><div>Date et signature du client,<br>précédées de la mention « Bon pour accord »</div><div></div></div>`
+    ${kind === "devis" ? `<p class="pment">${esc(s.mentionsDevis)}</p><div class="psign"><div>Date et signature du client,<br>précédées de la mention « Bon pour accord »${doc.signature ? `<br><b>Bon pour accord, le ${fdate(doc.signeLe)}${doc.signataire ? " – " + esc(doc.signataire) : ""}</b><img class="psig" src="${doc.signature}" alt="">` : ""}</div><div></div></div>`
       : `<p class="pment">${s.iban ? `Règlement par virement : IBAN ${esc(s.iban)}${s.bic ? " · BIC " + esc(s.bic) : ""}<br>` : ""}${esc(s.mentionsFacture)}</p>`}
     ${legalFooter()}
   </article>`;
@@ -798,4 +818,43 @@ function printAttestation(r, year) {
     <div class="psign"><div></div><div>Signature et cachet</div></div>
     ${legalFooter()}
   </article>`, `Attestation fiscale ${year} ${clientName(c)}`);
+}
+
+function printBon(it) {
+  const s = db.settings, ch = chantierOf(it), c = clientOf(ch);
+  const pts = (it.pointages || []).filter(p => p.fin);
+  printHTML(`<article class="pdoc">
+    <header class="phd">${companyBlock()}<div class="pcl"><small>Client</small><b>${esc(clientName(c))}</b><br>${esc(fullAddr(ch || c))}</div></header>
+    <h1>Bon d'intervention</h1>
+    <p class="pmeta">Date : ${fdateLong(it.date)}${ch ? `<br>Chantier : ${esc(ch.nom)}` : ""}<br>Équipe : ${esc(byId("equipes", it.equipeId)?.nom || "—")}</p>
+    <table class="pt"><tbody>
+      <tr><td>Travaux réalisés</td><td>${esc(it.libelle)}</td></tr>
+      ${it.notes ? `<tr><td>Observations</td><td>${esc(it.notes).replace(/\n/g, "<br>")}</td></tr>` : ""}
+      ${pts.length ? `<tr><td>Intervenants et horaires</td><td>${pts.map(p => `${esc(byId("employes", p.employeId)?.nom || "")} : ${new Date(p.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} – ${new Date(p.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (${num(hoursOf(p), 2)} h)`).join("<br>")}</td></tr>` : ""}
+    </tbody></table>
+    ${it.photos?.length ? `<div class="pphotos">${it.photos.map(p => `<img src="${p.data}" alt="">`).join("")}</div>` : ""}
+    <div class="psign"><div>Pour ${esc(s.societe)}</div><div>Signature du client${it.signataire ? " – " + esc(it.signataire) : ""}${it.signature ? `<img class="psig" src="${it.signature}" alt="">` : "<br>(absent lors de l'intervention)"}</div></div>
+    ${legalFooter()}
+  </article>`, `Bon d'intervention ${fdate(it.date)} ${clientName(c)}`);
+}
+function exportCompta() {
+  const y = String(new Date().getFullYear());
+  modal("Export pour le comptable", `<p class="mut">Fichiers CSV, lisibles avec Excel, à transmettre à votre comptable.</p><div class="fld"><label for="ey">Année</label><select id="ey">${[...new Set(db.factures.map(f => (f.date || "").slice(0, 4)).filter(Boolean).concat(y))].sort().reverse().map(v => `<option>${v}</option>`).join("")}</select></div>`, {
+    actions: [{ label: "Encaissements", value: w => ({ k: "enc", y: w.querySelector("#ey").value }) }, { label: "Journal des ventes", cls: "primary", value: w => ({ k: "ventes", y: w.querySelector("#ey").value }) }]
+  }).then(r => {
+    if (!r) return;
+    const fs = db.factures.filter(f => f.statut !== "brouillon" && f.numero && f.date.startsWith(r.y)).sort((a, b) => a.numero.localeCompare(b.numero));
+    if (r.k === "ventes") {
+      const taux = [...new Set(fs.flatMap(f => totals(f).tvaLines.map(x => x.taux)))].sort((a, b) => b - a);
+      const rows = [["Date", "N° facture", "Type", "Client", "Total HT", ...taux.flatMap(t => [`Base HT ${num(t, 1)} %`, `TVA ${num(t, 1)} %`]), "Total TTC", "Échéance", "Payé", "Reste dû"]];
+      for (const f of fs) { const t = totals(f); rows.push([fdate(f.date), f.numero, f.type || "facture", clientName(clientOf(f)), t.htNet, ...taux.flatMap(x => { const l = t.tvaLines.find(v => v.taux === x); return [l ? l.base : 0, l ? l.montant : 0]; }), t.ttc, fdate(f.echeance), paid(f), resteDu(f)]); }
+      downloadCSV(`journal-ventes-${r.y}.csv`, rows);
+    } else {
+      const rows = [["Date", "N° facture", "Client", "Mode", "Montant TTC"]];
+      for (const f of db.factures) for (const p of f.paiements || []) if (p.date.startsWith(r.y) && p.mode !== "Compensation" && !p.mode.startsWith("Avoir")) rows.push([fdate(p.date), f.numero, clientName(clientOf(f)), p.mode, +p.montant]);
+      rows.splice(1, rows.length, ...rows.slice(1).sort((a, b) => a[0].split("/").reverse().join("").localeCompare(b[0].split("/").reverse().join(""))));
+      downloadCSV(`encaissements-${r.y}.csv`, rows);
+    }
+    toast("Fichier téléchargé");
+  });
 }
