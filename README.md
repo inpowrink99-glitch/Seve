@@ -33,7 +33,7 @@ puis aller sur http://localhost:8000 et cliquer sur **Découvrir avec des donné
 
 ## Le mettre en ligne (GitHub Pages)
 
-Dans le dépôt : **Settings → Pages**, branche `main`, dossier `/ (root)`. L'application est alors disponible à l'adresse https://inpowrink99-glitch.github.io/seve/. Sur téléphone : Chrome → « Installer l'application » ou Safari → « Ajouter à l'écran d'accueil ».
+Dans le dépôt : **Settings → Pages**, branche `main`, dossier `/ (root)`. L'application est alors disponible à l'adresse https://inpowrink99-glitch.github.io/Seve/. Sur téléphone : Chrome → « Installer l'application » ou Safari → « Ajouter à l'écran d'accueil ».
 
 Après une mise à jour des fichiers, changez `VERSION` dans `sw.js`.
 
