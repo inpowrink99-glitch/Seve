@@ -1,4 +1,5 @@
 // Sève — bibliothèque d'ouvrages paysage par défaut et données d'exemple.
+// © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
 
 // [catégorie, libellé, unité, prix HT, TVA, temps main-d'œuvre (h / unité), éligible SAP]

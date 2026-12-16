@@ -1,4 +1,5 @@
 // Sève — importer des devis faits ailleurs (Excel, CSV, PDF).
+// © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
 
 /* ---------- Lecture des fichiers ---------- */

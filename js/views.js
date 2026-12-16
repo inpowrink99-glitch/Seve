@@ -1,4 +1,5 @@
 // Sève — clients, chantiers, devis, factures, contrats, ouvrages, équipes, réglages, impression.
+// © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
 
 /* ======================= Clients ======================= */
@@ -721,7 +722,7 @@ function viewReglages(root) {
   <section class="card"><h2>Votre entreprise</h2><form class="grid2 sform" onsubmit="return false">${SETTINGS_FIELDS.map(f => fieldHTML(f, db.settings[f.k])).join("")}</form></section>
   <section class="card"><h2>Sauvegarde</h2><p class="mut">Vos données sont enregistrées sur cet appareil. Téléchargez une sauvegarde régulièrement, et pour passer d'un appareil à l'autre.</p>
     <div class="acts">${btn("export", "Télécharger une sauvegarde", "down")}${btn("import", "Restaurer une sauvegarde", "up")}</div></section>
-  <section class="card"><h2>Installer l'application <small class="mut">· version ${APP_VERSION}</small></h2><p class="mut">Sur téléphone : ouvrez cette page dans Chrome (Android) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Sur ordinateur : icône d'installation dans la barre d'adresse de Chrome ou Edge.</p></section>
+  <section class="card"><h2>Installer l'application <small class="mut">· version ${APP_VERSION} · © 2026 Sève, tous droits réservés</small></h2><p class="mut">Sur téléphone : ouvrez cette page dans Chrome (Android) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Sur ordinateur : icône d'installation dans la barre d'adresse de Chrome ou Edge.</p></section>
   <section class="card"><h2>Données</h2><div class="acts">${hasDemo() ? btn("noDemo", "Effacer les exemples", "trash") : ""}${btn("demo", "Charger les données d'exemple", "")}${btn("reset", "Tout effacer", "trash", "danger")}</div></section>`;
   on(root, {
     saveS: () => {

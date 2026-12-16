@@ -48,3 +48,7 @@ Après une mise à jour des fichiers, changez `VERSION` dans `sw.js`.
 - Les données sont stockées **sur chaque appareil**. Le téléphone d'un ouvrier et l'ordinateur du bureau ne se synchronisent pas encore. Pour vendre le logiciel, la prochaine étape est un serveur avec comptes utilisateurs et synchronisation.
 - Le PDF passe par la fonction « Imprimer → Enregistrer en PDF » du navigateur. L'e-mail s'ouvre prérempli, et on y joint soi-même le PDF.
 - Pas encore de lien avec la comptabilité (export FEC), ni de facturation électronique (obligatoire pour la réception des factures dès septembre 2026, et pour l'émission par les PME à partir de 2027).
+
+---
+
+© 2026 Sève. Tous droits réservés. Code propriétaire : toute reproduction ou réutilisation est interdite sans autorisation écrite (voir le fichier LICENSE).

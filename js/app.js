@@ -1,4 +1,5 @@
 // Sève — coquille, navigation, tableau de bord, planning, mode terrain.
+// © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
 
 const NAV = [

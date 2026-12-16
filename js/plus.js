@@ -1,4 +1,5 @@
 // Sève — matériel, achats fournisseurs, heures et absences, statistiques, recherche.
+// © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
 
 Object.assign(STATUTS, {
