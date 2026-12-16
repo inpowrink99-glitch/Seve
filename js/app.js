@@ -27,7 +27,7 @@ function route() {
   if (name === "devis" && id) name = "devisEdit";
   return { name, id };
 }
-const go = h => { location.hash = "#/" + h; };
+const go = h => navTo("#/" + h);
 
 function shell() {
   document.body.insertAdjacentHTML("afterbegin", `

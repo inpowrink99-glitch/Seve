@@ -157,6 +157,26 @@ function toast(msg) {
 
 // Bloque le défilement de la page derrière une fenêtre ouverte (y compris sur iPhone).
 let lockY = 0, lockCount = 0;
+const openModals = [];
+let histBack = 0, pendingNav = null;
+window.addEventListener("popstate", () => {
+  if (histBack > 0) { // retour déclenché par la fermeture d'une fenêtre
+    if (--histBack === 0 && pendingNav) { const h = pendingNav; pendingNav = null; location.hash = h; }
+    return;
+  }
+  const top = openModals[openModals.length - 1];
+  if (top) top.close(null, true);
+});
+// Navigation sûre même pendant qu'une fenêtre se ferme
+function navTo(hash) {
+  while (openModals.length) openModals[openModals.length - 1].close(null);
+  if (histBack > 0) pendingNav = hash; else location.hash = hash;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="#/"]');
+  if (!a || a.target || !(openModals.length || histBack)) return;
+  e.preventDefault(); navTo(a.getAttribute("href"));
+}, true);
 function lockScroll() {
   if (lockCount++) return;
   lockY = window.scrollY;
@@ -177,7 +197,16 @@ function modal(title, bodyHTML, { wide = false, actions = [] } = {}) {
       <div class="mbody">${bodyHTML}</div>
       ${actions.length ? `<footer>${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-a="${i}">${esc(a.label)}</button>`).join("")}</footer>` : ""}
     </div>`;
-    const close = v => { wrap.remove(); document.removeEventListener("keydown", onKey); unlockScroll(); resolve(v); };
+    let closed = false;
+    const close = (v, fromBack) => {
+      if (closed) return; closed = true;
+      wrap.remove(); document.removeEventListener("keydown", onKey); unlockScroll();
+      openModals.splice(openModals.indexOf(wrap), 1);
+      modal.current = openModals[openModals.length - 1] || null;
+      // Fermée autrement que par le bouton retour : on retire son entrée d'historique.
+      if (!fromBack) { histBack++; history.back(); }
+      resolve(v);
+    };
     const onKey = e => { if (e.key === "Escape") close(null); };
     document.addEventListener("keydown", onKey);
     wrap.addEventListener("click", e => {
@@ -186,6 +215,9 @@ function modal(title, bodyHTML, { wide = false, actions = [] } = {}) {
       if (b) { const a = actions[+b.dataset.a]; const v = a.value ? a.value(wrap) : a.label; if (v !== false) close(v); }
     });
     lockScroll();
+    // Une entrée d'historique par fenêtre : le bouton retour du téléphone la ferme.
+    history.pushState({ m: 1 }, "");
+    openModals.push(wrap);
     document.body.append(wrap);
     wrap.close = close;
     const first = wrap.querySelector(".mbody input,.mbody select,.mbody textarea");

@@ -46,7 +46,7 @@ function viewClients(root) {
   on(root, { new: async () => { const c = await editClient(); if (c) go("client/" + c.id); } });
   draw();
 }
-function rowLinks(root) { root.addEventListener("click", e => { const tr = e.target.closest("tr[data-href]"); if (tr && !e.target.closest("a,button")) location.hash = tr.dataset.href; }); }
+function rowLinks(root) { root.addEventListener("click", e => { const tr = e.target.closest("tr[data-href]"); if (tr && !e.target.closest("a,button")) go(tr.dataset.href.replace(/^#\//, "")); }); }
 
 function viewClient(root, id) {
   const c = byId("clients", id);
