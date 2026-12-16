@@ -238,3 +238,78 @@ function seedPlus(d, t) {
     { id: uid(), employeId: emp("Kevin").id, du: addDays(mondayOf(t), 14), au: addDays(mondayOf(t), 18), motif: "Congés payés", note: "" }
   ];
 }
+
+// Retire les données d'exemple en gardant tout ce que l'utilisateur a saisi ou importé.
+const DEMO_SIGN = {
+  clients: c => [["Bernard", "Lozanne"], ["Petit", "L'Arbresle"], ["Résidence Les Coteaux", "Rillieux-la-Pape"], ["Mairie de Civrieux", "Civrieux-d'Azergues"], ["Rousseau", "Chessy"]].some(([n, v]) => c.nom === n && c.ville === v),
+  equipes: e => ["Équipe Création", "Équipe Entretien"].includes(e.nom),
+  employes: e => ["Julien Martin", "Kevin Dubois", "Sarah Leroy", "Tom Girard"].includes(e.nom),
+  fournisseurs: f => ["Pépinières du Beaujolais", "Négoce Matériaux Azergues", "Terres et Amendements du Rhône"].includes(f.nom),
+  materiel: m => [["Tondeuse autoportée", "Kubota G23"], ["Camion benne Iveco", "Iveco Daily 35C"], ["Taille-haie thermique", "Stihl HS 82"], ["Mini-pelle 1,8 t", "Kubota KX018"], ["Débroussailleuse", "Stihl FS 410"]].some(([n, k]) => m.nom === n && m.marque === k)
+};
+const DEMO_TXT = {
+  chantiers: ["Création jardin arrière", "Entretien annuel", "Espaces verts résidence", "Fleurissement place de l'église", "Terrasse et allée"],
+  devis: ["Création du jardin arrière", "Terrasse bois et allée gravillonnée", "Fleurissement et paillage place de l'église"],
+  factures: [/^Entretien du jardin – /, /^Contrat espaces verts – /, /^Élagage et évacuation$/, /^Acompte de 30 % sur devis /, /^Taille des massifs municipaux$/],
+  contrats: ["Entretien complet du jardin", "Contrat espaces verts résidence"],
+  interventions: ["Préparation du sol et apport de terre", "Terrasse en dalles", "Plantations et paillage", "Entretien résidence", "Passage d'entretien", "Métré terrasse et allée"],
+  depenses: ["Terre végétale 15 m³", "Dalles grès cérame 24 m²"]
+};
+function demoPlan(d) {
+  const ids = {}, set = (k, f) => ids[k] = new Set(d[k].filter(f).map(x => x.id));
+  for (const k of ["equipes", "employes", "fournisseurs", "materiel"]) set(k, DEMO_SIGN[k]);
+  const cl0 = new Set(d.clients.filter(DEMO_SIGN.clients).map(c => c.id));
+  const txt = (k, v) => DEMO_TXT[k].some(t => t instanceof RegExp ? t.test(v || "") : t === v);
+  set("chantiers", s => cl0.has(s.clientId) && txt("chantiers", s.nom));
+  const ch = ids.chantiers;
+  set("devis", x => cl0.has(x.clientId) && !x.importe && txt("devis", x.objet));
+  set("factures", x => cl0.has(x.clientId) && txt("factures", x.objet));
+  set("contrats", x => cl0.has(x.clientId) && txt("contrats", x.libelle));
+  set("interventions", i => ch.has(i.chantierId) && txt("interventions", i.libelle));
+  set("depenses", x => ch.has(x.chantierId) && (txt("depenses", x.libelle) || /^Commande BC-/.test(x.libelle || "") && d.commandes.some(c => c.id === x.commandeId && ids.fournisseurs.has(c.fournisseurId))));
+  set("retours", r => ids.employes.has(r.employeId) && (!r.chantierId || ch.has(r.chantierId)));
+  set("commandes", c => ids.fournisseurs.has(c.fournisseurId) && (!c.chantierId || ch.has(c.chantierId)));
+  set("absences", a => ids.employes.has(a.employeId));
+  // Un chantier ou un client d'exemple que vous avez réutilisé est conservé.
+  const kept = k => d[k].filter(x => !ids[k].has(x.id));
+  const keepCh = new Set([...kept("devis"), ...kept("factures"), ...kept("contrats"), ...kept("interventions"), ...kept("depenses"), ...kept("commandes")].map(x => x.chantierId));
+  for (const id of keepCh) ch.delete(id);
+  const keepCl = new Set([...kept("chantiers"), ...kept("devis"), ...kept("factures"), ...kept("contrats")].map(x => x.clientId));
+  ids.clients = new Set([...cl0].filter(id => !keepCl.has(id)));
+  const n = Object.values(ids).reduce((s, x) => s + x.size, 0);
+  return { ids, n, societe: d.settings.societe === "Les Jardins du Val" };
+}
+function hasDemo() { const p = demoPlan(db); return p.n > 0 || p.societe; }
+function removeDemo() {
+  const { ids, societe } = demoPlan(db);
+  for (const k in ids) db[k] = db[k].filter(x => !ids[k].has(x.id));
+  const eq = ids.equipes, em = ids.employes, cmd = ids.commandes;
+  // Ce qui reste ne doit plus pointer vers des exemples
+  for (const x of [...db.employes, ...db.materiel, ...db.interventions, ...db.contrats]) if (eq.has(x.equipeId)) x.equipeId = "";
+  for (const i of db.interventions) { i.pointages = (i.pointages || []).filter(p => !em.has(p.employeId)); if (em.has(i.termineePar)) i.termineePar = ""; for (const p of i.photos || []) if (em.has(p.employeId)) p.employeId = ""; }
+  for (const r of db.retours) if (em.has(r.employeId)) r.employeId = "";
+  for (const x of db.depenses) if (cmd.has(x.commandeId)) x.commandeId = "";
+  if (em.has(localStorage.getItem("seve-moi"))) localStorage.removeItem("seve-moi");
+  if (societe) {
+    const e = emptyDB().settings;
+    for (const k of ["societe", "forme", "adresse", "cp", "ville", "tel", "email", "siret", "tvaIntra", "iban", "bic", "assurance", "sapNumero"]) db.settings[k] = e[k];
+  }
+  // Numérotation : repart du dernier numéro réellement utilisé
+  const recount = (kind, list, prefix) => {
+    const c = {}, re = new RegExp("^" + prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "-(\\d{4})-(\\d+)$");
+    for (const x of list) { const m = re.exec(x.numero || ""); if (m) c[m[1]] = Math.max(c[m[1]] || 0, +m[2]); }
+    db.counters[kind] = c;
+  };
+  recount("devis", db.devis, db.settings.prefixDevis);
+  recount("facture", db.factures, db.settings.prefixFacture);
+  recount("commande", db.commandes, "BC");
+  save();
+}
+async function askRemoveDemo() {
+  const p = demoPlan(db);
+  if (!p.n && !p.societe) { toast("Il n'y a plus de données d'exemple."); return false; }
+  const ok = await confirmBox("Effacer les exemples", "Les clients, chantiers, devis, factures, équipes, matériel et fournisseurs d'exemple seront supprimés. Tout ce que vous avez créé ou importé vous-même est conservé, ainsi que le catalogue de prix.", "Effacer les exemples", true);
+  if (!ok) return false;
+  removeDemo(); toast("Données d'exemple effacées"); go(p.societe ? "reglages" : "dashboard"); render();
+  return true;
+}

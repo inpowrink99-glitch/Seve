@@ -722,7 +722,7 @@ function viewReglages(root) {
   <section class="card"><h2>Sauvegarde</h2><p class="mut">Vos données sont enregistrées sur cet appareil. Téléchargez une sauvegarde régulièrement, et pour passer d'un appareil à l'autre.</p>
     <div class="acts">${btn("export", "Télécharger une sauvegarde", "down")}${btn("import", "Restaurer une sauvegarde", "up")}</div></section>
   <section class="card"><h2>Installer l'application</h2><p class="mut">Sur téléphone : ouvrez cette page dans Chrome (Android) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Sur ordinateur : icône d'installation dans la barre d'adresse de Chrome ou Edge.</p></section>
-  <section class="card"><h2>Données</h2><div class="acts">${btn("demo", "Charger les données d'exemple", "")}${btn("reset", "Tout effacer", "trash", "danger")}</div></section>`;
+  <section class="card"><h2>Données</h2><div class="acts">${hasDemo() ? btn("noDemo", "Effacer les exemples", "trash") : ""}${btn("demo", "Charger les données d'exemple", "")}${btn("reset", "Tout effacer", "trash", "danger")}</div></section>`;
   on(root, {
     saveS: () => {
       const form = $(".sform", root); if (!form.reportValidity()) return;
@@ -746,6 +746,7 @@ function viewReglages(root) {
       };
       inp.click();
     },
+    noDemo: () => askRemoveDemo(),
     demo: async () => { if (await confirmBox("Données d'exemple", "Remplacer toutes les données actuelles par les données d'exemple ?", "Remplacer", true)) { db = seedDemo(); localStorage.removeItem("seve-moi"); toast("Données d'exemple chargées"); save(); go("dashboard"); render(); } },
     reset: async () => { if (await confirmBox("Tout effacer", "Toutes les données seront supprimées de cet appareil. Pensez à télécharger une sauvegarde avant.", "Tout effacer", true)) { db = emptyDB(); localStorage.removeItem("seve-moi"); save(); location.hash = ""; welcome(); } }
   });

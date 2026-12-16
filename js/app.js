@@ -109,6 +109,7 @@ function viewDashboard(root) {
   const hello = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
 
   root.innerHTML = head(hello, fdateLong(t).replace(/^./, c => c.toUpperCase()), btn("newDevis", "Nouveau devis", "plus", "primary")) + `
+  ${hasDemo() ? `<div class="banner warn">${ICON.info || ""}<div><b>Vous voyez des données d'exemple.</b><br>Quand vous êtes prêt, effacez-les : ce que vous avez créé ou importé vous-même est conservé.</div><div class="acts">${btn("noDemo", "Effacer les exemples", "trash")}</div></div>` : ""}
   <section class="kpis">
     ${kpi("Facturé ce mois (HT)", eur(caMois), `${eur(caAn)} depuis janvier`)}
     ${kpi("Reste à encaisser", eur(aEncaisser), retard.length ? `<span class="neg">${retard.length} facture${retard.length > 1 ? "s" : ""} en retard</span>` : "Aucun retard", "#/factures")}
@@ -139,6 +140,7 @@ function viewDashboard(root) {
     ${caChart()}
   </section>`;
   on(root, {
+    noDemo: () => askRemoveDemo(),
     newDevis: () => newDevis(),
     relance: id => relanceFacture(byId("factures", id)),
     repondre: id => repondreRetour(byId("retours", id)),
