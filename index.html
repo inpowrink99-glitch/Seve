@@ -274,6 +274,30 @@ a.sc>div{padding:12px 14px}a.sc small{display:block;color:var(--mut)}a.sc .nx{co
 
 /* Impression (devis, factures, attestations) */
 #printzone{display:none}
+[hidden]{display:none!important}
+.postes{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto}
+.mutrow td{opacity:.6}
+.paygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}.paygrid h3{margin:0 0 6px}
+.qr svg{width:200px;height:200px;background:#fff;border-radius:8px}
+.pqr{display:flex;align-items:center;gap:10px;margin:8px 0;break-inside:avoid}.pqr svg{width:90px;height:90px}.pqr small{font-size:9pt}
+.mic.rec{background:var(--danger,#b3261e);border-color:transparent;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.7}}
+.tps td.r{white-space:nowrap}#dres select{width:100%;max-width:100%}#dres td:first-child{width:28px}
+#dtxt{width:100%;margin:10px 0;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line,#ccc)}
+/* Vue aérienne, météo, tournées */
+.modal.modal-map{width:min(1100px,96vw)}
+.amap{height:min(56vh,520px);border-radius:12px;margin:8px 0;background:#dfe6dc;touch-action:none}
+.aer-q{display:flex;gap:8px}.aer-q .search{flex:1;margin:0}
+.aer-res{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.aer-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.aer-tools select{flex:1 1 220px;min-height:44px}
+.leaflet-tooltip.atip{font-weight:600;font-size:12px;background:rgba(0,0,0,.65);color:#fff;border:0;box-shadow:none}
+.leaflet-tooltip.atip:before{display:none}
+.azt td{vertical-align:middle}.azt input.ab{width:72px;margin-left:4px}.azt .dot{margin-right:6px}
+.pplan{margin:10px 0;break-inside:avoid}.pplan img{width:100%;border-radius:6px;display:block}.pplan figcaption{font-size:9pt;color:#555;margin-top:3px}
+.mto{display:inline-block;font-weight:500;font-size:12px;margin-left:6px;color:var(--mut);white-space:nowrap}.mto.wet{color:var(--blue);font-weight:700}
+.acts0{display:flex;gap:4px;align-items:center}
+.tour{margin-bottom:14px}.tour h3{display:flex;align-items:center;gap:8px;margin:0 0 6px}.tour ol{margin:0 0 6px;padding-left:22px}.tour li{margin:3px 0}.tour li small{display:block;color:var(--mut)}
+.pos{color:var(--ok,#2f7d4a)}
 @media print{
   @page{size:A4;margin:14mm 14mm 16mm}
   html,body{background:#fff;color:#111;font-size:10.5pt}
@@ -306,5 +330,7 @@ a.sc>div{padding:12px 14px}a.sc small{display:block;color:var(--mut)}a.sc .nx{co
 <script src="js/views.js"></script>
 <script src="js/plus.js"></script>
 <script src="js/import.js"></script>
+<script src="js/carto.js"></script>
+<script src="js/pro.js"></script>
 <script src="js/app.js"></script>
 </body></html>

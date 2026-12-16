@@ -15,6 +15,8 @@ const NAV = [
   ["materiel", "Matériel", "tool"],
   ["heures", "Heures et absences", "clock"],
   ["stats", "Statistiques", "chart"],
+  ["temps", "Vrais temps", "clock"],
+  ["registres", "Registres", "check"],
   ["catalogue", "Ouvrages et prix", "book"],
   ["equipe", "Équipes", "team"],
   ["reglages", "Réglages", "gear"]
@@ -105,6 +107,8 @@ function viewDashboard(root) {
   const alMat = alertesMateriel();
   const aRecevoir = db.commandes.filter(c => c.statut === "commandee" && c.livraison && c.livraison <= t);
   const absAjd = db.absences.filter(a => a.du <= t && a.au >= t);
+  const vt = vraisTemps().list.filter(r => fiable(r) && r.perte > 0)[0];
+  const garAl = garantiesAlerte(), chatel = alertesChatel(), revs = revisionsDues();
   const contratsAFacturer = db.contrats.filter(c => c.actif && inSeason(c, +t.slice(5, 7)) && !(c.factures || {})[ym]);
   const h = new Date().getHours();
   const hello = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
@@ -130,11 +134,15 @@ function viewDashboard(root) {
         ${contratsAFacturer.map(c => `<li><div><b>Facturer le contrat ${esc(c.libelle)}</b><small>${esc(clientName(clientOf(c)))} · ${MOIS[+t.slice(5, 7) - 1]} · ${eur(c.montantHT)} HT</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>`).join("")}
         ${aRecevoir.map(c => `<li><div><b>Livraison attendue : commande ${esc(c.numero)}</b><small>${esc(byId("fournisseurs", c.fournisseurId)?.nom || "")} · ${fdate(c.livraison)}${chantierOf(c) ? " · " + esc(chantierOf(c).nom) : ""}</small></div><a class="btn sm" href="#/commande/${c.id}">Ouvrir</a></li>`).join("")}
         ${alMat.map(a => `<li><div><b>${esc(a.m.nom)}</b><small>${esc(a.txt)}</small></div><a class="btn sm" href="#/materiel">Matériel</a></li>`).join("")}
+        ${chatel.map(a => `<li><div><b>Informer ${esc(clientName(clientOf(a.c)))} de la reconduction</b><small>Contrat « ${esc(a.c.libelle)} » : échéance le ${fdate(a.e)}, courrier obligatoire avant le ${fdate(a.to)}</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>`).join("")}
+        ${revs.length ? `<li><div><b>Révision annuelle des prix</b><small>${revs.length} contrat(s) à réviser</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>` : ""}
+        ${garAl.map(g => `<li><div><b>Vérifier la reprise des végétaux</b><small>${esc(byId("chantiers", g.chantierId)?.nom || "")} · ${esc(g.libelle.split(" (")[0])} · garantie jusqu'au ${fdate(g.fin)}</small></div><a class="btn sm" href="#/registres" data-reg="garanties">Garanties</a></li>`).join("")}
         ${absAjd.length ? `<li><div><b>Absents aujourd'hui</b><small>${absAjd.map(a => `${esc(byId("employes", a.employeId)?.nom || "")} (${esc(a.motif)})`).join(", ")}</small></div><a class="btn sm" href="#/heures">Heures</a></li>` : ""}
-        ${!retard.length && !aRelancer.length && !contratsAFacturer.length && !aRecevoir.length && !alMat.length && !absAjd.length ? `<li class="mut">Tout est à jour.</li>` : ""}
+        ${!retard.length && !aRelancer.length && !contratsAFacturer.length && !aRecevoir.length && !alMat.length && !absAjd.length && !chatel.length && !revs.length && !garAl.length ? `<li class="mut">Tout est à jour.</li>` : ""}
       </ul>
     </section>
   </div>
+  ${vt ? `<div class="banner warn">${ICON.clock}<div><b>${esc(vt.libelle.split(" (")[0])} : ${num(vt.ecart * 100, 0)} % de temps en plus que prévu</b> sur vos ${vt.n} derniers chantiers. Manque à gagner ≈ <b>${eur(vt.perte)}</b> sur 12 mois.</div><a class="btn" href="#/temps">Voir mes vrais temps</a></div>` : ""}
   ${filTerrain()}
   <section class="card">
     <div class="ch"><h2>Chiffre d'affaires facturé (HT), 12 derniers mois</h2></div>
@@ -263,21 +271,23 @@ function viewPlanning(root) {
   planWeek = planWeek || mondayOf(today());
   const days = [0, 1, 2, 3, 4, 5].map(i => addDays(planWeek, i));
   const rows = [...db.equipes, { id: "", nom: "Sans équipe", couleur: "#8a8f87" }];
-  const ints = db.interventions.filter(i => i.date >= days[0] && i.date <= days[5]);
+  const ints = db.interventions.filter(i => i.date >= days[0] && i.date <= days[5]).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
   const end = days[5];
+  const pluies = alertesPluie(days[0], days[5]);
   const card = i => {
     const ch = chantierOf(i), eq = byId("equipes", i.equipeId);
     return `<button class="ev ${i.statut}" data-act="editInt" data-id="${i.id}" style="--c:${eq?.couleur || "#8a8f87"}"><b>${esc(ch?.nom || i.libelle)}</b><small>${esc(i.libelle)} · ${num(i.duree, 1)} h</small>${i.contratId ? `<i title="Contrat d'entretien">${ICON.repeat}</i>` : ""}</button>`;
   };
   const sub = `Semaine du ${parseISO(days[0]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au ${parseISO(end).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
   root.innerHTML = head("Planning", sub, `<div class="seg"><button class="btn" data-act="prev" aria-label="Semaine précédente">${ICON.left}</button><button class="btn" data-act="now">Cette semaine</button><button class="btn" data-act="next" aria-label="Semaine suivante">${ICON.right}</button></div>${btn("add", "Intervention", "plus", "primary")}`) + `
+  ${pluies.map(a => `<div class="banner warn">${meteoIcon(a.m.code)}<div><b>Pluie annoncée ${fdateLong(a.d)}</b> : ${num(a.m.mm, 0)} mm, ${a.m.prob} % de risque. ${a.ints.length} intervention(s) prévue(s).</div><div class="acts">${btn("rain", "Reporter et prévenir les clients", "rain").replace('data-act="rain"', `data-act="rain" data-id="${a.d}"`)}</div></div>`).join("")}
   <div class="plan" style="--rows:${rows.length}">
     <div class="pc corner"></div>
-    ${days.map(d => { const rain = db.intemperies.includes(d); return `<div class="pc dh ${d === today() ? "today" : ""} ${rain ? "rain" : ""}"><span>${JOURS[(parseISO(d).getDay() + 6) % 7]} ${parseISO(d).getDate()}${(() => { const ab = db.absences.filter(a => a.du <= d && a.au >= d); return ab.length ? `<small class="absd" title="${esc(ab.map(a => byId("employes", a.employeId)?.nom + " : " + a.motif).join(", "))}">${ab.length} absent${ab.length > 1 ? "s" : ""}</small>` : ""; })()}</span><button class="ib sm ${rain ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="${rain ? "Retirer l'intempérie" : "Marquer une intempérie"}" title="${rain ? "Intempérie : cliquer pour retirer" : "Marquer une intempérie"}">${ICON.rain}</button></div>`; }).join("")}
+    ${days.map(d => { const rain = db.intemperies.includes(d); return `<div class="pc dh ${d === today() ? "today" : ""} ${rain ? "rain" : ""}"><span>${JOURS[(parseISO(d).getDay() + 6) % 7]} ${parseISO(d).getDate()}${meteoBadge(d)}${(() => { const ab = db.absences.filter(a => a.du <= d && a.au >= d); return ab.length ? `<small class="absd" title="${esc(ab.map(a => byId("employes", a.employeId)?.nom + " : " + a.motif).join(", "))}">${ab.length} absent${ab.length > 1 ? "s" : ""}</small>` : ""; })()}</span><button class="ib sm" data-act="tour" data-id="${d}" aria-label="Optimiser la tournée" title="Optimiser la tournée">${ICON.map}</button><button class="ib sm ${rain ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="${rain ? "Retirer l'intempérie" : "Marquer une intempérie"}" title="${rain ? "Intempérie : cliquer pour retirer" : "Marquer une intempérie"}">${ICON.rain}</button></div>`; }).join("")}
     ${rows.map(r => `<div class="pc rh"><span class="dot" style="background:${r.couleur}"></span>${esc(r.nom)}</div>${days.map(d => `<div class="pc cell ${db.intemperies.includes(d) ? "rain" : ""}" data-day="${d}" data-eq="${r.id}">${ints.filter(i => i.date === d && (i.equipeId || "") === r.id).map(card).join("")}<button class="addc" data-act="addAt" data-id="${d}|${r.id}" aria-label="Ajouter le ${fdate(d)}">${ICON.plus}</button></div>`).join("")}`).join("")}
   </div>
   <div class="plan-m">
-    ${days.map(d => { const di = ints.filter(i => i.date === d); return `<section class="card dropday" data-day="${d}"><div class="ch"><h2>${fdateLong(d)}</h2><button class="ib sm ${db.intemperies.includes(d) ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="Intempérie">${ICON.rain}</button></div>${di.length ? di.map(card).join("") : `<p class="mut">Rien de prévu.</p>`}</section>`; }).join("")}
+    ${days.map(d => { const di = ints.filter(i => i.date === d); return `<section class="card dropday" data-day="${d}"><div class="ch"><h2>${fdateLong(d)} ${meteoBadge(d)}</h2><span class="acts0">${di.length > 1 ? `<button class="ib sm" data-act="tour" data-id="${d}" aria-label="Optimiser la tournée">${ICON.map}</button>` : ""}<button class="ib sm ${db.intemperies.includes(d) ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="Intempérie">${ICON.rain}</button></span></div>${di.length ? di.map(card).join("") : `<p class="mut">Rien de prévu.</p>`}</section>`; }).join("")}
   </div>
   <p class="hint">Pour déplacer une intervention, faites-la glisser vers un autre jour${"ontouchstart" in window ? " : appui long dessus, puis glissez le doigt" : " ou une autre équipe"}. Le nuage marque un jour d'intempérie et propose de reporter les interventions.</p>`;
   on(root, {
@@ -287,7 +297,8 @@ function viewPlanning(root) {
     add: () => editIntervention(null, { date: today() }),
     addAt: id => { const [d, e] = id.split("|"); editIntervention(null, { date: d, equipeId: e }); },
     editInt: id => editIntervention(byId("interventions", id)),
-    rain: d => toggleRain(d)
+    rain: d => toggleRain(d),
+    tour: d => tournee(d)
   });
   planDrag(root);
 }
@@ -359,9 +370,12 @@ async function toggleRain(d) {
   db.intemperies.push(d);
   const prevus = db.interventions.filter(x => x.date === d && x.statut === "prevu");
   if (prevus.length && await confirmBox("Intempérie le " + fdate(d), `Reporter les ${prevus.length} intervention(s) prévue(s) ce jour au prochain jour ouvré sans intempérie ?`, "Reporter")) {
-    const nd = nextWorkday(d);
+    let nd = nextWorkday(d);
+    for (let k = 0; k < 10 && pluieForte(meteo()?.[nd]); k++) nd = nextWorkday(nd);
     prevus.forEach(x => { x.date = nd; x.notes = (x.notes ? x.notes + "\n" : "") + `Reporté du ${fdate(d)} (intempérie)`; });
     toast(`Reporté au ${fdateLong(nd)}`);
+    rerender();
+    return prevenirClients(prevus, d, nd);
   }
   rerender();
 }
@@ -379,13 +393,26 @@ async function editIntervention(it, defaults = {}) {
   ];
   if (it && !it.chantierId) fields[0].options = chantierOptions();
   if (it?.chantierId && !fields[0].options.some(o => o[0] === it.chantierId)) fields[0].options.push([it.chantierId, chantierOf(it)?.nom || "?"]);
-  const extra = (it && (it.photos?.length || it.signature || it.pointages?.length) ? `<div class="fld full"><label>Retour du terrain</label>${interRecap(it)}</div>` : "") + (it?.statut === "fait" ? `<div class="fld full"><button type="button" class="btn" data-bon>${ICON.print}<span>Imprimer le bon d'intervention</span></button></div>` : "");
-  if (it?.statut === "fait") setTimeout(() => modal.current?.querySelector("[data-bon]")?.addEventListener("click", () => printBon(it)), 0);
+  let postes = (it?.lignes || []).slice();
+  const chId = it?.chantierId || defaults.chantierId;
+  const extra = (chId ? postesHTML(chId, postes) : "") + (it && (it.photos?.length || it.signature || it.pointages?.length) ? `<div class="fld full"><label>Retour du terrain</label>${interRecap(it)}</div>` : "") +
+    (it ? `<div class="fld full acts">${it.statut === "fait" ? `<button type="button" class="btn" data-bon>${ICON.print}<span>Bon d'intervention</span></button><button type="button" class="btn" data-cr>${ICON.mail}<span>Compte rendu au client</span></button>` : ""}<button type="button" class="btn" data-phyto>Traitement phyto</button><button type="button" class="btn" data-dech>Déchets verts</button></div>` : "");
+  if (it) setTimeout(() => {
+    const w = modal.current; if (!w) return;
+    w.querySelector("[data-bon]")?.addEventListener("click", () => printBon(it));
+    w.querySelector("[data-cr]")?.addEventListener("click", () => envoyerCompteRendu(it));
+    w.querySelector("[data-phyto]")?.addEventListener("click", () => saisirTraitement(it));
+    w.querySelector("[data-dech]")?.addEventListener("click", () => saisirDechets(it));
+  }, 0);
+  setTimeout(() => modal.current?.querySelector(".postes")?.addEventListener("change", e => { const id = e.target.dataset.poste; if (!id) return; postes = postes.filter(x => x !== id); if (e.target.checked) postes.push(id); }), 0);
   const r = await formModal(it ? "Intervention" : "Nouvelle intervention", fields, it || defaults, {
     extra, onDelete: it ? () => { db.interventions = db.interventions.filter(x => x !== it); rerender(); } : null
   });
   if (!r) return;
-  if (it) Object.assign(it, r); else db.interventions.push(Object.assign({ id: uid(), photos: [], pointages: [] }, r));
+  r.lignes = postes;
+  let x = it;
+  if (it) Object.assign(it, r); else db.interventions.push(x = Object.assign({ id: uid(), photos: [], pointages: [] }, r));
+  const g = creerGaranties(x); if (g) toast(`${g} garantie(s) de reprise ouverte(s)`);
   rerender();
 }
 function interRecap(it) {
@@ -406,7 +433,7 @@ function viewTerrain(root) {
     return;
   }
   const day = terrainDay || today();
-  const list = db.interventions.filter(i => i.date === day && i.statut !== "annule" && (i.equipeId === moi.equipeId || !i.equipeId));
+  const list = db.interventions.filter(i => i.date === day && i.statut !== "annule" && (i.equipeId === moi.equipeId || !i.equipeId)).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
   const running = db.interventions.flatMap(i => (i.pointages || []).filter(p => p.employeId === moi.id && !p.fin).map(p => ({ i, p })))[0];
   const mon = mondayOf(today());
   const weekH = db.interventions.filter(i => i.date >= mon).flatMap(i => i.pointages || []).filter(p => p.employeId === moi.id).reduce((s, p) => s + hoursOf(p), 0);
@@ -456,7 +483,10 @@ function viewTerrain(root) {
       if (r) { it.notes = r.notes; rerender(); }
     },
     finish: id => finishIntervention(byId("interventions", id), moi),
-    signaler: id => signaler(byId("interventions", id), moi)
+    signaler: id => signaler(byId("interventions", id), moi),
+    phyto: id => saisirTraitement(byId("interventions", id), moi.id),
+    dech: id => saisirDechets(byId("interventions", id)),
+    cr: id => envoyerCompteRendu(byId("interventions", id))
   });
 }
 function terrainCard(i, moi, running) {
@@ -476,6 +506,9 @@ function terrainCard(i, moi, running) {
       <button class="btn" data-act="photo" data-id="${i.id}">${ICON.cam}<span>Photo</span></button>
       <button class="btn" data-act="note" data-id="${i.id}">${ICON.quote}<span>Note</span></button>
       <button class="btn warn" data-act="signaler" data-id="${i.id}">${ICON.mail}<span>Signaler au bureau</span></button>
+      <button class="btn" data-act="phyto" data-id="${i.id}">Traitement</button>
+      <button class="btn" data-act="dech" data-id="${i.id}">Déchets verts</button>
+      ${i.statut === "fait" ? `<button class="btn" data-act="cr" data-id="${i.id}">${ICON.mail}<span>Compte rendu</span></button>` : ""}
       ${i.statut !== "fait" ? `<button class="btn ok" data-act="finish" data-id="${i.id}">${ICON.sign}<span>Terminer et faire signer</span></button>` : ""}
     </div>
     ${hours || i.photos?.length ? `<p class="mut sm">${num(hours, 1)} h pointées · ${i.photos?.length || 0} photo(s)</p>` : ""}
@@ -511,6 +544,7 @@ async function finishIntervention(it, moi) {
   (it.pointages || []).forEach(p => { if (!p.fin && p.employeId === moi.id) p.fin = new Date().toISOString(); });
   it.statut = "fait"; it.signataire = r.signataire; if (r.sig) it.signature = r.sig;
   it.termineLe = new Date().toISOString(); it.termineePar = moi.id;
+  creerGaranties(it);
   toast("Intervention terminée"); rerender();
 }
 function sigPad(c) {
@@ -545,7 +579,8 @@ const VIEWS = {
   clients: viewClients, client: viewClient, chantiers: viewChantiers, chantier: viewChantier,
   devis: viewDevisList, devisEdit: viewDevisEdit, factures: viewFactures, facture: viewFacture, attestations: viewAttestations,
   contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages,
-  achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats
+  achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
+  temps: viewTemps, registres: viewRegistres
 };
 
 (async function start() {

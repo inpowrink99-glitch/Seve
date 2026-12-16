@@ -93,6 +93,7 @@ function seedDemo() {
   db = d; // nextNumber lit db
   const t = today();
   const dv = (o) => Object.assign({ id: uid(), remise: 0, acompte: 30, notes: "", factureIds: [] }, o);
+  const hist = seedHistory(d, t, line, titre, [c1, c2, c3, c4, c5], [e1, e2]);
   const D1 = dv({ numero: nextNumber("devis", addDays(t, -40)), clientId: c1.id, chantierId: s1.id, date: addDays(t, -40), validite: addDays(t, -10), objet: "Création du jardin arrière", statut: "accepte",
     lignes: [titre("Préparation"), line("Déplacement", 1), line("Préparation du sol", 300), line("Apport de terre", 15),
       titre("Engazonnement et massifs"), line("Engazonnement par semis", 240), line("Pose de toile", 60), line("Paillage écorces", 60), line("Plantation d'arbuste", 18), line("Bordure acier", 35),
@@ -101,7 +102,7 @@ function seedDemo() {
     lignes: [line("Terrasse bois", 28), line("Allée gravillonnée", 25), line("Bordure béton", 30), line("Évacuation des déchets", 4), Object.assign(line("Arrosage automatique", 1), { option: true }), Object.assign(line("Programmateur", 1), { option: true })] });
   const D3 = dv({ numero: nextNumber("devis", addDays(t, -2)), clientId: c4.id, chantierId: s4.id, date: addDays(t, -2), validite: addDays(t, 28), objet: "Fleurissement et paillage place de l'église", statut: "brouillon",
     lignes: [line("Vivaces en godet", 140), line("Paillage écorces", 120), line("Arrosage automatique", 2)] });
-  d.devis = [D1, D2, D3];
+  d.devis = [...hist.devis, D1, D2, D3];
 
   // Factures sur 12 mois (contrats et chantiers) pour remplir le tableau de bord.
   const F = (o) => { const f = Object.assign({ id: uid(), statut: "emise", paiements: [], remise: 0, notes: "" }, o); f.echeance = addDays(f.date, 30); return f; };
@@ -130,6 +131,7 @@ function seedDemo() {
   // Une facture en retard
   const late = F({ clientId: c4.id, chantierId: s4.id, date: addDays(t, -50), objet: "Taille des massifs municipaux", lignes: [line("Taille d'arbustes", 40), line("Évacuation des déchets", 3)] });
   fs.push(late);
+  fs.push(...hist.factures);
   fs.sort((a, b) => a.date.localeCompare(b.date)).forEach(f => f.numero = nextNumber("facture", f.date));
   d.factures = fs;
 
@@ -150,13 +152,14 @@ function seedDemo() {
   ints.push(I({ date: addDays(mon, 3), equipeId: e2.id, chantierId: s2.id, contratId: d.contrats[0].id, libelle: "Passage d'entretien", duree: 4 }));
   ints.push(I({ date: addDays(mon, 1), equipeId: e2.id, chantierId: s5.id, libelle: "Métré terrasse et allée", duree: 1.5 }));
   for (const x of ints) if (x.date < t) x.statut = "fait";
-  d.interventions = ints;
+  d.interventions = [...hist.interventions, ...ints];
   seedTerrain(d, t);
   seedPlus(d, t);
   d.depenses = [
     { id: uid(), date: addDays(t, -30), chantierId: s1.id, libelle: "Terre végétale 15 m³", montant: 540 },
     { id: uid(), date: addDays(t, -12), chantierId: s1.id, libelle: "Dalles grès cérame 24 m²", montant: 1180 }
   ];
+  seedPro(d, t);
   return d;
 }
 
@@ -264,17 +267,21 @@ function demoPlan(d) {
   set("chantiers", s => cl0.has(s.clientId) && txt("chantiers", s.nom));
   const ch = ids.chantiers;
   set("devis", x => cl0.has(x.clientId) && !x.importe && txt("devis", x.objet));
-  set("factures", x => cl0.has(x.clientId) && txt("factures", x.objet));
   set("contrats", x => cl0.has(x.clientId) && txt("contrats", x.libelle));
-  set("interventions", i => ch.has(i.chantierId) && txt("interventions", i.libelle));
+  set("factures", x => cl0.has(x.clientId) && (txt("factures", x.objet) || ids.contrats.has(x.contratId)));
+  set("interventions", i => ch.has(i.chantierId) && (txt("interventions", i.libelle) || ids.contrats.has(i.contratId) || /^Remplacement sous garantie/.test(i.libelle)));
   set("depenses", x => ch.has(x.chantierId) && (txt("depenses", x.libelle) || /^Commande BC-/.test(x.libelle || "") && d.commandes.some(c => c.id === x.commandeId && ids.fournisseurs.has(c.fournisseurId))));
   set("retours", r => ids.employes.has(r.employeId) && (!r.chantierId || ch.has(r.chantierId)));
   set("commandes", c => ids.fournisseurs.has(c.fournisseurId) && (!c.chantierId || ch.has(c.chantierId)));
   set("absences", a => ids.employes.has(a.employeId));
+  for (const k of ["traitements", "garanties", "dechets"]) ids[k] = new Set();
+  for (const k of Object.keys(ids)) for (const x of d[k] || []) if (x.demo && k !== "chantiers") ids[k].add(x.id);
+  for (const x of d.chantiers) if (x.demo) ids.chantiers.add(x.id);
   // Un chantier ou un client d'exemple que vous avez réutilisé est conservé.
   const kept = k => d[k].filter(x => !ids[k].has(x.id));
   const keepCh = new Set([...kept("devis"), ...kept("factures"), ...kept("contrats"), ...kept("interventions"), ...kept("depenses"), ...kept("commandes")].map(x => x.chantierId));
   for (const id of keepCh) ch.delete(id);
+  for (const k of ["traitements", "garanties", "dechets"]) for (const x of d[k] || []) if (ch.has(x.chantierId)) ids[k].add(x.id);
   const keepCl = new Set([...kept("chantiers"), ...kept("devis"), ...kept("factures"), ...kept("contrats")].map(x => x.clientId));
   ids.clients = new Set([...cl0].filter(id => !keepCl.has(id)));
   const n = Object.values(ids).reduce((s, x) => s + x.size, 0);
@@ -313,4 +320,91 @@ async function askRemoveDemo() {
   if (!ok) return false;
   removeDemo(); toast("Données d'exemple effacées"); go(p.societe ? "reglages" : "dashboard"); render();
   return true;
+}
+
+// Historique : chantiers terminés avec pointages, pour l'analyse des vrais temps.
+// Certains postes dépassent volontairement le temps prévu (taille de haie, plantation de haie).
+function seedHistory(d, t, line, titre, cls, eqs) {
+  const FACT = { "Taille de haie": 1.22, "Taille d'arbustes": 1.05, "Plantation de haie": 1.3, "Plantation d'arbuste": 1.1, "Paillage": 1.12, "Terrasse": 1.15, "Engazonnement": 0.9, "Préparation": 0.96, "Tonte": 0.92 };
+  const factor = lib => { for (const k in FACT) if (lib.startsWith(k)) return FACT[k]; return 1; };
+  const L = [
+    [11, 0, "Massif de vivaces", [["Vivaces en godet", 60], ["Paillage écorces", 15]], 0],
+    [10, 1, "Taille des haies de printemps", [["Taille de haie (2 faces + dessus), hauteur <", 60], ["Évacuation des déchets", 5]], 1],
+    [9, 4, "Création du massif d'entrée", [["Préparation du sol", 40], ["Pose de toile", 40], ["Paillage écorces", 40], ["Plantation d'arbuste", 25]], 0],
+    [8, 2, "Taille des haies de la résidence", [["Taille de haie (2 faces + dessus), hauteur 2", 120], ["Évacuation des déchets", 10]], 1],
+    [7, 0, "Engazonnement de la façade", [["Préparation du sol", 200], ["Engazonnement par semis", 200]], 0],
+    [6, 3, "Taille des haies du cimetière", [["Taille de haie (2 faces + dessus), hauteur <", 150], ["Évacuation des déchets", 12]], 1],
+    [5, 4, "Haie de clôture", [["Plantation de haie", 20], ["Pose de toile", 20]], 0],
+    [4, 1, "Taille de haie et d'arbustes", [["Taille de haie (2 faces + dessus), hauteur <", 45], ["Taille d'arbustes", 12]], 1],
+    [3, 2, "Regarnissage des pelouses", [["Scarification", 500], ["Tonte de pelouse avec ramassage", 1500]], 1],
+    [2, 3, "Plantation d'une haie champêtre", [["Plantation de haie", 80], ["Pose de toile", 80]], 0],
+    [1, 0, "Taille des haies d'automne", [["Taille de haie (2 faces + dessus), hauteur <", 50], ["Évacuation des déchets", 4]], 1]
+  ];
+  const now = parseISO(t), out = { devis: [], factures: [], interventions: [] };
+  L.forEach(([m, ci, nom, lines, ei], n) => {
+    const c = cls[ci], eq = eqs[ei];
+    let day = iso(new Date(now.getFullYear(), now.getMonth() - m, 6 + (n % 3) * 5)); if (isWeekend(day)) day = nextWorkday(day);
+    const s = { id: uid(), clientId: c.id, nom, adresse: c.adresse, cp: c.cp, ville: c.ville, surface: 0, statut: "termine", createdAt: addDays(day, -20), photos: [], notes: "", demo: true };
+    d.chantiers.push(s);
+    const lg = lines.map(([p, q]) => line(p, q));
+    const dvDate = addDays(day, -12);
+    const D = { id: uid(), numero: nextNumber("devis", dvDate), clientId: c.id, chantierId: s.id, date: dvDate, validite: addDays(dvDate, 30), objet: nom, statut: "accepte", remise: 0, acompte: 0, notes: "", factureIds: [], lignes: lg, demo: true };
+    out.devis.push(D);
+    const team = d.employes.filter(e => e.equipeId === eq.id).slice(0, 2);
+    let cur = day;
+    lg.forEach((l, k) => {
+      const prevu = l.qte * l.temps;
+      const reel = prevu * factor(l.libelle) * (1 + ((n * 7 + k * 3) % 9 - 4) / 100);
+      let reste = reel / team.length;
+      const it = { id: uid(), date: cur, equipeId: eq.id, chantierId: s.id, libelle: l.libelle.split(" (")[0], duree: Math.round(prevu * 10) / 10, statut: "fait", notes: "", photos: [], pointages: [], lignes: [l.id], demo: true };
+      // une journée de 8 h maximum par personne
+      while (reste > 0.01) {
+        const h = Math.min(8, reste);
+        for (const e of team) { const a = parseISO(cur); a.setHours(8, 0, 0, 0); const b = new Date(a.getTime() + h * 3600e3); it.pointages.push({ id: uid(), employeId: e.id, debut: a.toISOString(), fin: b.toISOString(), jour: cur }); }
+        reste -= h; if (reste > 0.01) cur = nextWorkday(cur);
+      }
+      it.termineLe = new Date(parseISO(cur).getTime() + 17 * 3600e3).toISOString();
+      out.interventions.push(it);
+      cur = nextWorkday(cur);
+    });
+    const f = { id: uid(), type: "facture", clientId: c.id, chantierId: s.id, devisId: D.id, date: cur, objet: nom, statut: "emise", paiements: [], remise: 0, notes: "", lignes: lg.map(l => Object.assign({}, l, { id: uid() })), demo: true };
+    f.echeance = addDays(f.date, 30);
+    if (m > 1) f.paiements.push({ id: uid(), date: addDays(f.date, 18), montant: totals(f).ttc, mode: "Virement" });
+    D.factureIds.push(f.id); out.factures.push(f);
+  });
+  return out;
+}
+
+// Exemple : contrats avancés, avance immédiate, registres et garanties.
+function seedPro(d, t) {
+  const addM = (x, n) => { const y = parseISO(x); y.setMonth(y.getMonth() + n); return iso(y); };
+  d.settings.avanceImmediate = true;
+  const petit = d.clients.find(c => c.nom === "Petit"); if (petit) petit.avanceImmediate = true;
+  for (const f of d.factures) if (f.clientId === petit?.id && f.statut === "emise") f.urssaf = { statut: f.paiements.length ? "payee" : "a_transmettre", date: f.date };
+  const [c0, c1] = d.contrats;
+  Object.assign(c0, { dateDebut: addDays(addM(t, -12), 40), dureeMois: 12, tacite: true, revision: 3, freqPousse: 7, freqHiver: 28 });
+  Object.assign(c1, { dateDebut: (+t.slice(0, 4) - 1) + "-03-01", dureeMois: 12, tacite: true, revision: 2.5, freqPousse: 7 });
+  const emp = n => d.employes.find(e => e.nom.startsWith(n));
+  Object.assign(emp("Sarah"), { certiphyto: "CP-69-2024-1182", certiphytoFin: (+t.slice(0, 4) + 3) + "-06-30" });
+  Object.assign(emp("Julien"), { certiphyto: "CP-69-2023-0457", certiphytoFin: (+t.slice(0, 4) + 2) + "-02-28" });
+  const ch = n => d.chantiers.find(s => s.nom.startsWith(n));
+  const sarah = emp("Sarah");
+  const T = (days, chn, produit, dose, unite, surface, cible, meteo) => ({ id: uid(), date: addDays(t, -days), chantierId: ch(chn).id, interventionId: "", produit, amm: "Exemple", dose, unite, surface, cible, employeId: sarah.id, certiphyto: sarah.certiphyto, meteo, demo: true });
+  d.traitements = [
+    T(200, "Espaces verts", "Bacillus thuringiensis (biocontrôle)", 1, "kg/ha", 600, "Pyrale du buis", "Vent faible, temps sec"),
+    T(150, "Espaces verts", "Soufre mouillable (biocontrôle)", 7.5, "kg/ha", 400, "Oïdium des rosiers", "Temps couvert, sans vent"),
+    T(90, "Entretien annuel", "Acide pélargonique (biocontrôle)", 16, "L/ha", 120, "Adventices des allées", "Temps sec")
+  ];
+  d.dechets = d.interventions.filter(i => i.demo && /^Évacuation/.test(i.libelle)).map(i => {
+    const l = d.devis.flatMap(x => x.lignes).find(x => i.lignes?.includes(x.id));
+    return { id: uid(), date: i.date, chantierId: i.chantierId, interventionId: i.id, volume: +(l?.qte || 3), nature: "Taille de haie", destination: "Plateforme de compostage", cout: Math.round((l?.qte || 3) * 14), demo: true };
+  });
+  for (const x of d.dechets) d.depenses.push({ id: uid(), date: x.date, chantierId: x.chantierId, libelle: `Dépôt de déchets verts ${x.volume} m³ (${x.destination})`, montant: x.cout, dechetId: x.id, demo: true });
+  // Garanties de reprise des plantations terminées
+  const prev = db; db = d;
+  for (const i of d.interventions.filter(i => i.demo && i.statut === "fait")) creerGaranties(i);
+  db = prev;
+  d.garanties.forEach(g => g.demo = true);
+  const g = d.garanties.find(x => /Plantation de haie/.test(x.libelle) && x.fin > addM(t, 6));
+  if (g) g.remplacements.push({ qte: 3, date: addDays(t, -20), note: "Trois plants secs (défaut d'arrosage)" });
 }
