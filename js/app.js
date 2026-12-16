@@ -267,7 +267,7 @@ function viewPlanning(root) {
   const end = days[5];
   const card = i => {
     const ch = chantierOf(i), eq = byId("equipes", i.equipeId);
-    return `<button class="ev ${i.statut}" draggable="true" data-act="editInt" data-id="${i.id}" style="--c:${eq?.couleur || "#8a8f87"}"><b>${esc(ch?.nom || i.libelle)}</b><small>${esc(i.libelle)} · ${num(i.duree, 1)} h</small>${i.contratId ? `<i title="Contrat d'entretien">${ICON.repeat}</i>` : ""}</button>`;
+    return `<button class="ev ${i.statut}" data-act="editInt" data-id="${i.id}" style="--c:${eq?.couleur || "#8a8f87"}"><b>${esc(ch?.nom || i.libelle)}</b><small>${esc(i.libelle)} · ${num(i.duree, 1)} h</small>${i.contratId ? `<i title="Contrat d'entretien">${ICON.repeat}</i>` : ""}</button>`;
   };
   const sub = `Semaine du ${parseISO(days[0]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au ${parseISO(end).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
   root.innerHTML = head("Planning", sub, `<div class="seg"><button class="btn" data-act="prev" aria-label="Semaine précédente">${ICON.left}</button><button class="btn" data-act="now">Cette semaine</button><button class="btn" data-act="next" aria-label="Semaine suivante">${ICON.right}</button></div>${btn("add", "Intervention", "plus", "primary")}`) + `
@@ -277,9 +277,9 @@ function viewPlanning(root) {
     ${rows.map(r => `<div class="pc rh"><span class="dot" style="background:${r.couleur}"></span>${esc(r.nom)}</div>${days.map(d => `<div class="pc cell ${db.intemperies.includes(d) ? "rain" : ""}" data-day="${d}" data-eq="${r.id}">${ints.filter(i => i.date === d && (i.equipeId || "") === r.id).map(card).join("")}<button class="addc" data-act="addAt" data-id="${d}|${r.id}" aria-label="Ajouter le ${fdate(d)}">${ICON.plus}</button></div>`).join("")}`).join("")}
   </div>
   <div class="plan-m">
-    ${days.map(d => { const di = ints.filter(i => i.date === d); return `<section class="card"><div class="ch"><h2>${fdateLong(d)}</h2><button class="ib sm ${db.intemperies.includes(d) ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="Intempérie">${ICON.rain}</button></div>${di.length ? di.map(card).join("") : `<p class="mut">Rien de prévu.</p>`}</section>`; }).join("")}
+    ${days.map(d => { const di = ints.filter(i => i.date === d); return `<section class="card dropday" data-day="${d}"><div class="ch"><h2>${fdateLong(d)}</h2><button class="ib sm ${db.intemperies.includes(d) ? "on" : ""}" data-act="rain" data-id="${d}" aria-label="Intempérie">${ICON.rain}</button></div>${di.length ? di.map(card).join("") : `<p class="mut">Rien de prévu.</p>`}</section>`; }).join("")}
   </div>
-  <p class="hint">Glissez une intervention vers un autre jour ou une autre équipe pour la déplacer. Le nuage marque un jour d'intempérie et propose de reporter les interventions.</p>`;
+  <p class="hint">Pour déplacer une intervention, faites-la glisser vers un autre jour${"ontouchstart" in window ? " : appui long dessus, puis glissez le doigt" : " ou une autre équipe"}. Le nuage marque un jour d'intempérie et propose de reporter les interventions.</p>`;
   on(root, {
     prev: () => { planWeek = addDays(planWeek, -7); render(); },
     next: () => { planWeek = addDays(planWeek, 7); render(); },
@@ -289,16 +289,69 @@ function viewPlanning(root) {
     editInt: id => editIntervention(byId("interventions", id)),
     rain: d => toggleRain(d)
   });
-  // Glisser-déposer
-  root.addEventListener("dragstart", e => { const b = e.target.closest(".ev"); if (b) { e.dataTransfer.setData("text/plain", b.dataset.id); b.classList.add("drag"); } });
-  root.addEventListener("dragover", e => { const c = e.target.closest(".cell"); if (c) { e.preventDefault(); c.classList.add("over"); } });
-  root.addEventListener("dragleave", e => { const c = e.target.closest(".cell"); if (c) c.classList.remove("over"); });
-  root.addEventListener("drop", e => {
-    const c = e.target.closest(".cell"); if (!c) return;
-    e.preventDefault();
-    const it = byId("interventions", e.dataTransfer.getData("text/plain"));
-    if (it) { it.date = c.dataset.day; it.equipeId = c.dataset.eq; rerender(); }
+  planDrag(root);
+}
+// Glisser-déposer du planning, à la souris et au doigt (appui long sur téléphone).
+function planDrag(root) {
+  const target = (x, y) => document.elementFromPoint(x, y)?.closest(".cell[data-day], .dropday[data-day]");
+  let st = null;
+  const clear = () => document.querySelectorAll(".plan .over, .plan-m .over").forEach(c => c.classList.remove("over"));
+  const begin = () => {
+    st.on = true;
+    const r = st.b.getBoundingClientRect();
+    st.dx = st.x - r.left; st.dy = st.y - r.top;
+    st.ghost = st.b.cloneNode(true); st.ghost.classList.add("ev-ghost"); st.ghost.style.width = r.width + "px";
+    document.body.append(st.ghost); st.b.classList.add("drag");
+    navigator.vibrate?.(25);
+    move(st.x, st.y);
+    // Défilement automatique près des bords (au-dessus de la barre d'onglets en bas)
+    const tabs = document.getElementById("tabs"), bottom = () => { const r = tabs?.getBoundingClientRect(); return r && r.height && getComputedStyle(tabs).display !== "none" ? r.top : innerHeight; };
+    const loop = () => { if (!st?.on) return; const m = 80, y = st.cy, b = bottom(); const sp = y < m ? -14 : y > b - m ? 14 : 0; if (sp) { scrollBy(0, sp); move(st.cx, st.cy); } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  };
+  const move = (x, y) => {
+    st.cx = x; st.cy = y;
+    st.ghost.style.transform = `translate(${x - st.dx}px, ${y - st.dy}px)`;
+    const c = target(x, y); clear(); if (c) c.classList.add("over");
+  };
+  const end = (x, y, cancel) => {
+    const s = st; st = null; clearTimeout(s.timer); if (!s.on) return;
+    s.ghost.remove(); s.b.classList.remove("drag"); clear();
+    // le clic qui suit un glisser ne doit pas ouvrir la fiche
+    const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener("click", swallow, true); setTimeout(() => document.removeEventListener("click", swallow, true), 400);
+    if (cancel) return;
+    const c = target(x, y), it = byId("interventions", s.id);
+    if (!c || !it) return;
+    const eq = c.dataset.eq !== undefined ? c.dataset.eq : it.equipeId;
+    if (it.date === c.dataset.day && (it.equipeId || "") === eq) return;
+    it.date = c.dataset.day; it.equipeId = eq;
+    rerender(); toast("Intervention déplacée au " + fdateLong(it.date));
+  };
+  // Souris
+  root.addEventListener("mousedown", e => {
+    const b = e.target.closest(".ev"); if (!b || e.button) return;
+    st = { b, id: b.dataset.id, x: e.clientX, y: e.clientY, on: false };
+    const mm = ev => { if (!st) return; if (!st.on && Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 6) begin(); if (st.on) { ev.preventDefault(); move(ev.clientX, ev.clientY); } };
+    const mu = ev => { document.removeEventListener("mousemove", mm); document.removeEventListener("mouseup", mu); if (st) end(ev.clientX, ev.clientY); };
+    document.addEventListener("mousemove", mm); document.addEventListener("mouseup", mu);
   });
+  // Doigt : appui long de 0,35 s, puis on glisse
+  root.addEventListener("touchstart", e => {
+    const b = e.target.closest(".ev"); if (!b || e.touches.length > 1) return;
+    const t = e.touches[0];
+    st = { b, id: b.dataset.id, x: t.clientX, y: t.clientY, on: false };
+    st.timer = setTimeout(() => { if (st && !st.on) begin(); }, 350);
+    const tm = ev => {
+      if (!st) return; const p = ev.touches[0];
+      if (!st.on) { if (Math.hypot(p.clientX - st.x, p.clientY - st.y) > 10) { clearTimeout(st.timer); stop(); st = null; } return; }
+      ev.preventDefault(); move(p.clientX, p.clientY);
+    };
+    const te = ev => { stop(); if (!st) return; const p = ev.changedTouches[0]; end(p.clientX, p.clientY, ev.type === "touchcancel"); };
+    const stop = () => { document.removeEventListener("touchmove", tm); document.removeEventListener("touchend", te); document.removeEventListener("touchcancel", te); };
+    document.addEventListener("touchmove", tm, { passive: false }); document.addEventListener("touchend", te); document.addEventListener("touchcancel", te);
+  }, { passive: true });
+  root.addEventListener("contextmenu", e => { if (e.target.closest(".ev")) e.preventDefault(); });
 }
 async function toggleRain(d) {
   const i = db.intemperies.indexOf(d);

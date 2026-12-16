@@ -128,7 +128,9 @@ details.tbl{margin-top:10px}details.tbl summary{cursor:pointer;color:var(--mut);
 .corner{background:var(--sf2)}
 .rh{display:flex;align-items:center;gap:8px;font-weight:600;background:var(--sf2)}
 .cell{min-height:120px;display:flex;flex-direction:column;gap:6px;position:relative}
-.cell.over{background:var(--brandbg)}
+.cell.over,.dropday.over{background:var(--brandbg);outline:2px dashed var(--brand);outline-offset:-2px}
+.ev{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.ev.drag{opacity:.35}
+.ev-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;margin:0!important;box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:.95}
 .addc{opacity:0;border:1px dashed var(--line);background:none;border-radius:8px;color:var(--mut);min-height:30px;display:grid;place-items:center;margin-top:auto}
 .cell:hover .addc,.addc:focus-visible{opacity:1}
 .ev{display:block;text-align:left;width:100%;border:0;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 12%,var(--sf));border-radius:8px;padding:6px 8px;position:relative;cursor:grab}
