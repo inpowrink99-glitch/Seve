@@ -155,6 +155,19 @@ function toast(msg) {
   setTimeout(() => t.remove(), 3000);
 }
 
+// Bloque le défilement de la page derrière une fenêtre ouverte (y compris sur iPhone).
+let lockY = 0, lockCount = 0;
+function lockScroll() {
+  if (lockCount++) return;
+  lockY = window.scrollY;
+  Object.assign(document.body.style, { position: "fixed", top: -lockY + "px", left: "0", right: "0", overflow: "hidden" });
+}
+function unlockScroll() {
+  if (--lockCount > 0) return;
+  lockCount = 0;
+  Object.assign(document.body.style, { position: "", top: "", left: "", right: "", overflow: "" });
+  window.scrollTo(0, lockY);
+}
 function modal(title, bodyHTML, { wide = false, actions = [] } = {}) {
   return new Promise(resolve => {
     const wrap = document.createElement("div");
@@ -164,7 +177,7 @@ function modal(title, bodyHTML, { wide = false, actions = [] } = {}) {
       <div class="mbody">${bodyHTML}</div>
       ${actions.length ? `<footer>${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-a="${i}">${esc(a.label)}</button>`).join("")}</footer>` : ""}
     </div>`;
-    const close = v => { wrap.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
+    const close = v => { wrap.remove(); document.removeEventListener("keydown", onKey); unlockScroll(); resolve(v); };
     const onKey = e => { if (e.key === "Escape") close(null); };
     document.addEventListener("keydown", onKey);
     wrap.addEventListener("click", e => {
@@ -172,6 +185,7 @@ function modal(title, bodyHTML, { wide = false, actions = [] } = {}) {
       const b = e.target.closest("[data-a]");
       if (b) { const a = actions[+b.dataset.a]; const v = a.value ? a.value(wrap) : a.label; if (v !== false) close(v); }
     });
+    lockScroll();
     document.body.append(wrap);
     wrap.close = close;
     const first = wrap.querySelector(".mbody input,.mbody select,.mbody textarea");
