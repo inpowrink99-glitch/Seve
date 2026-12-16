@@ -1,5 +1,6 @@
 // Sève — cœur de l'appli : stockage, calculs, outils d'affichage.
 "use strict";
+const APP_VERSION = "1.4.0";
 
 /* ---------- Stockage (IndexedDB, tout en mémoire pendant l'utilisation) ---------- */
 const DB_NAME = "seve", DB_STORE = "kv", DB_KEY = "db";

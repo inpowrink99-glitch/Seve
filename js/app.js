@@ -500,5 +500,17 @@ const VIEWS = {
   window.addEventListener("hashchange", render);
   if (!db.started && !db.clients.length && !db.catalogue.length) welcome();
   else render();
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    // Mise à jour automatique : on vérifie à chaque ouverture et on recharge dès qu'une nouvelle version est prête.
+    const hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadSW || reloaded || document.querySelector(".modal-bg")) return; // pas de rechargement pendant une saisie
+      reloaded = true; location.reload();
+    });
+  }
 })();
