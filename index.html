@@ -68,7 +68,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* Cartes, listes, tableaux */
 .card{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px;box-shadow:var(--sh)}
-.card.flush{padding:0;overflow:hidden}.card>h2{font-size:18px;margin-bottom:12px}
+.card.flush{padding:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.card>h2{font-size:18px;margin-bottom:12px}
 .ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.ch h2{font-size:18px;display:flex;align-items:center;gap:8px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols>.card{margin-bottom:16px}
 @media (max-width:1000px){.cols{grid-template-columns:1fr}.cols>.card{margin-bottom:0}.cols{margin-bottom:16px}}
