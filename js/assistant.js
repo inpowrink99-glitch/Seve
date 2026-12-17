@@ -138,8 +138,10 @@ function asReset() {
 const asBot = html => AS.msgs.push({ bot: true, html });
 const asUser = txt => AS.msgs.push({ bot: false, html: esc(txt).replace(/\n/g, "<br>") });
 
+// « en bordure de la maison », « le long de la clôture », « autour des arbres » disent OÙ, pas QUOI faire : on les enlève.
+const LIEUX = /\b(?:le long|tout le long|au pied|en bordure|au bord|a cote|autour|devant|derriere|contre|en limite|en face|pres|proche|a l arriere|a l avant|au fond|au milieu|entre)\s+(?:de |du |des |d |a |au |aux )?(?:la |le |l |les |mon |ma |mes |notre |nos |son |sa |ses |leur )?[a-z]+(?:\s+(?:existante?s?|actuelle?s?|du voisin|voisine?s?))?/g;
 function analyserDemande(texte) {
-  const t = prepTexte(texte);
+  const t = prepTexte(texte).replace(LIEUX, " ");
   const segs = t.split(/[;\n]|\.(?!\d)|,(?!\d)|\bpuis\b|\bensuite\b|\bavec\b|\bainsi que\b|\bet\b|\bplus\b(?!\s*\d)/).map(s => s.trim()).filter(Boolean);
   const blocs = [];
   for (const s of segs) {
