@@ -43,7 +43,14 @@ const CATALOGUE_BASE = [
   ["Clôture", "Clôture panneaux rigides H 1,53 m", "ml", 68, 20, 0.5, false],
   ["Clôture", "Portillon assorti", "u", 420, 20, 2, false],
   ["Divers", "Déplacement et installation de chantier", "forfait", 60, 20, 0.5, false],
-  ["Divers", "Location mini-pelle avec chauffeur", "jour", 520, 20, 8, false]
+  ["Divers", "Location mini-pelle avec chauffeur", "jour", 520, 20, 8, false],
+  ["Création", "Création de bande stérile (décaissement 10 cm, géotextile, gravier ou galets)", "m²", 38, 20, 0.35, false],
+  ["Création", "Couche de concassé 0/31,5 compacté (fourniture et mise en œuvre, 10 cm)", "m²", 19, 20, 0.15, false],
+  ["Création", "Décaissement et évacuation des terres", "m³", 48, 20, 0.6, false],
+  ["Création", "Gazon synthétique (fourniture et pose, sous-couche comprise)", "m²", 48, 20, 0.35, false],
+  ["Arrosage", "Arrosage goutte-à-goutte (fourniture et pose)", "ml", 7.5, 20, 0.06, false],
+  ["Création", "Enrochement / rochers décoratifs (fourniture et pose)", "t", 145, 20, 1, false],
+  ["Maçonnerie", "Dalle béton armé 12 cm", "m²", 85, 20, 0.8, false]
 ];
 
 function defaultCatalogue() {

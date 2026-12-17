@@ -199,7 +199,7 @@ function viewChantier(root, id) {
 }
 
 /* ======================= Devis ======================= */
-async function newDevis(clientId, chantierId) {
+async function newDevis(clientId, chantierId, init = {}) {
   if (!clientId) {
     const opts = [["__new", "+ Nouveau client"], ...db.clients.map(c => [c.id, clientName(c)])];
     const r = await formModal("Nouveau devis", [{ k: "clientId", label: "Pour quel client ?", type: "select", options: opts, full: true, def: db.clients.length ? db.clients[0].id : "__new" }], {}, { okLabel: "Continuer" });
@@ -209,7 +209,7 @@ async function newDevis(clientId, chantierId) {
   }
   if (!chantierId) chantierId = db.chantiers.find(s => s.clientId === clientId && s.statut !== "termine")?.id || "";
   const t = today();
-  const d = { id: uid(), numero: nextNumber("devis", t), clientId, chantierId, date: t, validite: addDays(t, +db.settings.validiteDevis || 30), objet: "", statut: "brouillon", lignes: [], remise: 0, acompte: +db.settings.acompteDefaut || 30, notes: "", factureIds: [] };
+  const d = Object.assign({ id: uid(), numero: nextNumber("devis", t), clientId, chantierId, date: t, validite: addDays(t, +db.settings.validiteDevis || 30), objet: "", statut: "brouillon", lignes: [], remise: 0, acompte: +db.settings.acompteDefaut || 30, notes: "", factureIds: [] }, init);
   db.devis.push(d); save(); go("devis/" + d.id);
 }
 let dvFilter = "tous", dvPastille = "", dvSecteur = "", dvQ = "";
@@ -219,7 +219,7 @@ function viewDevisList(root) {
   const list = db.devis.filter(f[dvFilter]).filter(d => (!dvPastille || pastilleOf(d) === dvPastille) && (!dvSecteur || (secteurOf(d) || "?") === dvSecteur) && (!dvQ || sansAccents(`${d.numero} ${clientName(clientOf(d))} ${d.objet}`).includes(sansAccents(dvQ)))).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
   const pending = db.devis.filter(d => d.statut === "envoye");
   const tot = list.filter(d => !PAST[pastilleOf(d)]?.ex).reduce((s, d) => s + totals(d).ttc, 0);
-  root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("import", "Importer des devis", "up") + btn("new", "Nouveau devis", "plus", "primary")) +
+  root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("import", "Importer des devis", "up") + btn("assist", "Assistant", "sign") + btn("new", "Nouveau devis", "plus", "primary")) +
     `<div class="toolbar"><label class="search">${ICON.search}<input type="search" id="dvq" value="${esc(dvQ)}" placeholder="Client, n° ou objet du devis…" aria-label="Rechercher un devis" autocomplete="off"></label></div>
     <div class="toolbar">${chips([["tous", "Tous"], ["brouillon", "Brouillons"], ["envoye", "Envoyés"], ["accepte", "Acceptés"], ["refuse", "Refusés"]], dvFilter)}</div>
     <div class="pchips">${[["", "Toutes les pastilles"], ...PASTILLES.map(p => [p.k, p.k])].map(([k, l]) => `<button class="chip ${dvPastille === k ? "on" : ""}" aria-pressed="${dvPastille === k}" data-act="past" data-id="${esc(k)}">${pastilleDot(k)}${esc(l)}</button>`).join("")}
@@ -233,7 +233,7 @@ function viewDevisList(root) {
     const d = byId("devis", s.dataset.past); if (!d || !s.value) return;
     setPastille(d, s.value); save(); setTimeout(render); toast("Pastille : " + s.value);
   });
-  on(root, { new: () => newDevis(), import: () => importDevis(), chip: k => { dvFilter = k; render(); }, past: k => { dvPastille = dvPastille === k ? "" : k; render(); }, sect: k => { dvSecteur = dvSecteur === k ? "" : k; render(); } });
+  on(root, { new: () => newDevis(), assist: () => go("assistant"), import: () => importDevis(), chip: k => { dvFilter = k; render(); }, past: k => { dvPastille = dvPastille === k ? "" : k; render(); }, sect: k => { dvSecteur = dvSecteur === k ? "" : k; render(); } });
 }
 
 // Éditeur commun aux devis et aux factures en brouillon
