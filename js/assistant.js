@@ -24,8 +24,10 @@ const MOTS_VIDES = new Set("creation creer faire refaire pose poser fourniture f
 const motsCles = s => norm2(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/^\d/.test(w) && !MOTS_VIDES.has(w)).map(w => w.slice(0, 5));
 const recouvre = (a, b) => { const B = new Set(motsCles(b)); return new Set(motsCles(a).filter(w => B.has(w))).size; };
 // Ouvrage à utiliser pour un bout de phrase : { c, base } (base = prix indicatif de Sève), ou null.
+const BORDURES = [["Bois", "Bordure bois"], ["Acier", "Bordure acier"], ["Béton", "Bordure béton"], ["Pierre", "Bordure en pierre"]];
 function trouverOuvrage(s) {
   const b = biblioPour(s);
+  if (!b && /\bbordures?\b/.test(s)) return { choix: BORDURES };
   let mien = null, ms = 0;
   for (const c of db.catalogue) { const v = recouvre(c.libelle, s); if (v > ms) { mien = c; ms = v; } }
   if (b) {
@@ -133,7 +135,7 @@ const SURFACIQUES = /allee|concasse|terrasse|dalle|paves|gazon synthetique|pose 
 
 let AS = null;
 function asReset() {
-  AS = { msgs: [{ bot: true, html: `Bonjour ! Décris les travaux comme tu les expliquerais à un collègue, par exemple :<br><i>« Création d'une bande stérile de 25 m sur 0,5 m le long de la maison, avec une bordure acier, et évacuation des déchets 2 m³ »</i>.<br>Je connais plus de 150 ouvrages, de la plantation à la petite maçonnerie en passant par l'arrosage et l'éclairage. Je te pose les questions qui manquent et je chiffre avec tes prix.` }], lignes: [], queue: [], sugg: [], inconnus: [], last: null };
+  AS = { msgs: [{ bot: true, html: `Bonjour ! Décris les travaux comme tu les expliquerais à un collègue, par exemple :<br><i>« Création d'une bande stérile de 25 m sur 0,5 m le long de la maison, avec une bordure acier, et évacuation des déchets 2 m³ »</i>.<br>Je connais plus de 150 ouvrages, de la plantation à la petite maçonnerie en passant par l'arrosage et l'éclairage. Je te pose les questions qui manquent et je chiffre avec tes prix.` }], lignes: [], queue: [], sugg: [], inconnus: [], choix: [], last: null };
 }
 const asBot = html => AS.msgs.push({ bot: true, html });
 const asUser = txt => AS.msgs.push({ bot: false, html: esc(txt).replace(/\n/g, "<br>") });
@@ -154,7 +156,8 @@ function analyserDemande(texte) {
   }
   // texte sans ouvrage en tête : ses mesures vont au premier ouvrage
   if (blocs.length > 1 && !blocs[0].cible && !blocs[0].lib) { blocs[1].txt = blocs[0].txt + " " + blocs[1].txt; blocs.shift(); }
-  const res = blocs.filter(b => b.cible).map(b => { const m = mesures(b.txt); return { ...b.cible, qte: quantite(b.cible.c.unite, m), m, src: b.txt }; });
+  const res = blocs.filter(b => b.cible && !b.cible.choix).map(b => { const m = mesures(b.txt); return { ...b.cible, qte: quantite(b.cible.c.unite, m), m, src: b.txt }; });
+  res.choix = blocs.filter(b => b.cible?.choix).map(b => ({ opts: b.cible.choix, m: mesures(b.txt), src: b.txt }));
   res.inconnus = blocs.filter(b => b.lib).map(b => ({ lib: b.lib, m: mesures(b.txt), src: b.txt }));
   return res;
 }
@@ -176,6 +179,10 @@ function suggestions() {
   return S;
 }
 function asEtape() {
+  if (AS.choix?.length) {
+    asBot(`Quelle bordure veux-tu ?<div class="asq">${AS.choix[0].opts.map(([lab], i) => `<button class="chip" data-act="asChoix" data-id="${i}">${lab}</button>`).join("")}</div>`);
+    return;
+  }
   if (AS.queue.length) {
     const l = AS.lignes[AS.queue[0]], ref = l.c.unite === "ml" ? AS.lignes.find(x => x !== l && x.m?.long) : null;
     AS.propose = ref ? ref.m.long : null;
@@ -202,6 +209,11 @@ function asEntree(txt) {
   if (AS.sugg.length && /^(oui|ok|d ?accord|vas ?y|go|yes|ouais)\b/.test(t)) return asRepondre("Oui", true);
   if (AS.sugg.length && /^(non|pas besoin|no)\b/.test(t)) return asRepondre("Non", true);
   if (AS.queue.length && AS.propose && /^(oui|ok|pareil|idem|la meme|meme)\b/.test(t)) return asPropose(true);
+  if (AS.choix?.length) {
+    const i = /bois|planche|rondin|volige|chene|pin\b/.test(t) ? 0 : /acier|metal|corten|alu/.test(t) ? 1 : /beton|ciment/.test(t) ? 2 : /pierre|pave|granit/.test(t) ? 3 : -1;
+    if (i >= 0 && !/\d/.test(t)) return asChoisir(i, true);
+    if (i >= 0) { const x = AS.choix[0]; x.m = mesures(prepTexte(txt + " " + x.src)); return asChoisir(i, true); }
+  }
   if (!AS.queue.length && AS.inconnus.length) {
     if (/^(passe|passer|non|laisse|oublie|annule|rien)\b/.test(t)) return asPasse(true);
     const p = !reconnu(prepTexte(txt)) && prixLibre(prepTexte(txt));
@@ -213,7 +225,8 @@ function asEntree(txt) {
   }
   const res = analyserDemande(txt);
   if (res.inconnus.length) AS.inconnus.push(...res.inconnus);
-  if (!res.length && res.inconnus.length) return asEtape();
+  if (res.choix.length) (AS.choix ||= []).push(...res.choix);
+  if (!res.length && (res.inconnus.length || res.choix.length)) return asEtape();
   if (!res.length) { asBot(AS.queue.length ? "Je n'ai pas compris : réponds par un nombre, par exemple 25, ou 20 x 1,5." : "Je n'ai reconnu aucun travail dans ta phrase. Dis-moi ce qu'il faut faire, par exemple : plantation de 3 oliviers, 20 m de haie, muret en parpaings 8 m, 6 spots LED, arrosage goutte-à-goutte 40 m…"); return; }
   for (const r of res) {
     AS.lignes.push({ c: r.c, base: r.base, qte: r.qte, src: r.src, m: r.m });
@@ -239,6 +252,17 @@ function asPrixLibre(p) {
   AS.lignes.push({ c, base: true, qte, src: x.src, m: x.m });
   if (qte == null) AS.queue.push(AS.lignes.length - 1);
   asBot(`Ajouté : ${esc(x.lib)} à ${eur(p.pu)} HT ${p.unite === "forfait" ? "le forfait" : "le " + esc(p.unite)}. Il sera enregistré dans tes « Ouvrages et prix » à la création du devis.`);
+  AS.suggFaites = false; asEtape();
+}
+function asChoisir(i, dejaEcrit) {
+  const x = AS.choix?.shift(); if (!x) return;
+  const [lab, prefix] = x.opts[i];
+  if (!dejaEcrit) asUser(lab);
+  const o = ouvrage(prefix); if (!o) return asEtape();
+  const qte = quantite(o.c.unite, x.m);
+  AS.lignes.push({ c: o.c, base: o.base, qte, src: x.src, m: x.m });
+  if (qte == null) AS.queue.push(AS.lignes.length - 1);
+  asBot(`Noté : ${esc(courtLib(o.c).toLowerCase())}${o.base ? ` <small class="mut">(prix indicatif)</small>` : ""}.`);
   AS.suggFaites = false; asEtape();
 }
 function asPasse(dejaEcrit) {
@@ -306,6 +330,7 @@ function viewAssistant(root) {
     asRep: r => { asRepondre(r); render(); },
     asProp: () => { asPropose(); render(); },
     asPasse: () => { asPasse(); render(); },
+    asChoix: i => { asChoisir(+i); render(); },
     asDel: i => { AS.lignes.splice(+i, 1); AS.queue = AS.queue.filter(x => x !== +i).map(x => x > +i ? x - 1 : x); render(); },
     asCopier: async () => { try { await navigator.clipboard.writeText(asObjet() + "\n\n" + asDescription()); toast("Description copiée"); } catch { toast("Copie impossible sur ce navigateur"); } },
     asDevis: async () => {

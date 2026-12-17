@@ -357,7 +357,7 @@ const SYNONYMES = [
   [/(taill|tailler).*haie|haie.*(taill|tailler)/, "Taille de haie"], [/(taill|tailler).*arbuste|arbuste.*taill/, "Taille d'arbustes"], [/fruitier/, "Taille de fruitiers"],
   [/elag/, "Élagage"], [/abatt/, "Abattage"], [/souche|rognage/, "Rognage de souche"], [/dechet|evacu|decheterie|dechetterie/, "Évacuation des déchets"], [/broy/, "Broyage"],
   [/rouleau|placage/, "Pose de gazon en rouleaux"], [/(semis|semer|engazon|gazon)/, "Engazonnement par semis"], [/terre vegetale|apport de terre/, "Apport de terre végétale"], [/prepar|decompact/, "Préparation du sol"],
-  [/toile/, "Pose de toile"], [/paillage|ecorce/, "Paillage écorces"], [/bordure acier/, "Bordure acier"], [/bordure/, "Bordure béton"],
+  [/toile/, "Pose de toile"], [/paillage|ecorce/, "Paillage écorces"], [/bordure.*(acier|metal|corten)/, "Bordure acier"], [/bordure.*(bois|planche|rondin|volige|chene|pin\b)/, "Bordure bois"], [/bordure.*(pierre|pave)/, "Bordure en pierre"], [/bordure/, "Bordure béton"],
   [/(plant|planter).*haie|haie.*(plant|planter)/, "Plantation de haie"], [/arbre/, "Plantation d'arbre"], [/vivace/, "Vivaces en godet"], [/arbuste/, "Plantation d'arbuste"],
   [/terrasse.*bois|bois.*terrasse/, "Terrasse bois"], [/dalle|terrasse/, "Terrasse en dalles"], [/pave/, "Allée en pavés"], [/gravillon|gravier|allee/, "Allée gravillonnée"], [/muret|pierre seche/, "Muret en pierre sèche"],
   [/programmateur/, "Programmateur arrosage"], [/hivernage|mise en route/, "Mise en route / hivernage"], [/arrosage/, "Arrosage automatique"], [/portillon/, "Portillon"], [/cloture|grillage/, "Clôture panneaux rigides"],
@@ -375,7 +375,8 @@ function analyserDictee(texte) {
     let lib = syn[1];
     const haut = m.match(/(\d+(?:\.\d+)?)\s*(?:m|metres?)\s*(?:de )?(?:haut|hauteur)/);
     if (lib === "Taille de haie") lib = haut && +haut[1] > 2 ? "Taille de haie (2 faces + dessus), hauteur 2" : "Taille de haie (2 faces + dessus), hauteur <";
-    const cat = findCat(lib);
+    let cat = findCat(lib);
+    if (!cat) { const b = BIBLIO.find(x => x.libelle.toLowerCase().startsWith(lib.toLowerCase())); if (b) { cat = Object.assign(ouvrageBiblio(b), { id: uid() }); db.catalogue.push(cat); } }
     const nums = [...m.matchAll(/(\d+(?:\.\d+)?)\s*(m2|m²|metres? carres?|m3|m³|metres? cubes?|ml|metres? lineaires?|metres?|m\b|h\b|heures?|jours?|u\b|unites?|pieds?|plants?|arbres?|arbustes?)?/g)].filter(x => !(haut && x.index === haut.index));
     const q = nums.find(x => x[2]) || nums[0];
     out.push({ texte: m, cat, qte: q ? +q[1] : 1 });
