@@ -587,7 +587,12 @@ const VIEWS = {
   await loadDB();
   shell();
   window.addEventListener("hashchange", render);
-  if (!db.started && !db.clients.length && !db.catalogue.length) welcome();
+  const vide = !db.started && !db.clients.length && !db.catalogue.length;
+  // Lien « …/Seve/?demo » : ouvre directement l'appli avec les exemples, seulement si elle est vide (jamais sur vos données).
+  if (/[?&]demo\b/.test(location.search)) {
+    history.replaceState(null, "", location.pathname + (location.hash || "#/dashboard"));
+    if (vide) { db = seedDemo(); save(); render(); toast("Données d'exemple chargées"); } else render();
+  } else if (vide) welcome();
   else render();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     // Mise à jour automatique : on vérifie à chaque ouverture et on recharge dès qu'une nouvelle version est prête.
