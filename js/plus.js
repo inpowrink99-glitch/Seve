@@ -93,13 +93,13 @@ function newCommande(defaults = {}) {
 let achTab = "commandes";
 function viewAchats(root) {
   const enCours = db.commandes.filter(c => c.statut !== "recue");
-  root.innerHTML = head("Achats", `${enCours.length} commande(s) en cours · ${eur(enCours.reduce((s, c) => s + totalCommande(c), 0))} HT`, (achTab === "commandes" ? btn("newC", "Nouvelle commande", "plus", "primary") : btn("newF", "Nouveau fournisseur", "plus", "primary"))) +
+  root.innerHTML = head("Achats", `${enCours.length} commande(s) en cours · ${eur(enCours.reduce((s, c) => s + totalCommande(c), 0))} HT`, btn("aCmd", "À commander", "box") + (achTab === "commandes" ? btn("newC", "Nouvelle commande", "plus", "primary") : btn("newF", "Nouveau fournisseur", "plus", "primary"))) +
     `<div class="toolbar">${chips([["commandes", "Commandes"], ["fournisseurs", "Fournisseurs"]], achTab)}</div>` +
     (achTab === "commandes"
       ? `<div class="card flush">${db.commandes.length ? `<table class="t hover"><thead><tr><th>N°</th><th>Fournisseur / chantier</th><th class="hide-s">Livraison</th><th class="r">Total HT</th><th>État</th></tr></thead><tbody>${db.commandes.slice().sort((a, b) => b.date.localeCompare(a.date)).map(c => `<tr data-href="#/commande/${c.id}"><td><a href="#/commande/${c.id}">${esc(c.numero)}</a></td><td><b>${esc(byId("fournisseurs", c.fournisseurId)?.nom || "—")}</b><small>${esc(chantierOf(c)?.nom || "Stock / dépôt")}</small></td><td class="hide-s">${fdate(c.livraison)}</td><td class="r">${eur(totalCommande(c))}</td><td>${badge(c.statut)}</td></tr>`).join("")}</tbody></table>` : empty("Commandez vos végétaux et matériaux ici : à réception, le montant s'ajoute aux achats du chantier pour calculer sa rentabilité.")}</div>`
       : `<div class="card flush">${db.fournisseurs.length ? `<table class="t hover"><thead><tr><th>Fournisseur</th><th class="hide-s">Contact</th><th>Téléphone</th><th class="r">Acheté cette année</th></tr></thead><tbody>${db.fournisseurs.map(f => `<tr data-act="editF" data-id="${f.id}" class="click"><td><b>${esc(f.nom)}</b><small>${esc(f.categorie || "")}</small></td><td class="hide-s">${esc(f.contact || "")}</td><td>${f.tel ? `<a href="tel:${esc(f.tel.replace(/\s/g, ""))}">${esc(f.tel)}</a>` : ""}</td><td class="r">${eur(db.commandes.filter(c => c.fournisseurId === f.id && c.date.startsWith(today().slice(0, 4))).reduce((s, c) => s + totalCommande(c), 0))}</td></tr>`).join("")}</tbody></table>` : empty("Aucun fournisseur.")}</div>`);
   rowLinks(root);
-  on(root, { chip: k => { achTab = k; render(); }, newC: () => newCommande(), newF: () => editFournisseur(), editF: id => editFournisseur(byId("fournisseurs", id)) });
+  on(root, { aCmd: () => go("commander"), chip: k => { achTab = k; render(); }, newC: () => newCommande(), newF: () => editFournisseur(), editF: id => editFournisseur(byId("fournisseurs", id)) });
 }
 function viewCommande(root, id) {
   const c = byId("commandes", id);
