@@ -1,7 +1,7 @@
 // Sève — cœur de l'appli : stockage, calculs, outils d'affichage.
 // © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
-const APP_VERSION = "1.5.3";
+const APP_VERSION = "1.6.0";
 
 /* ---------- Stockage (IndexedDB, tout en mémoire pendant l'utilisation) ---------- */
 const DB_NAME = "seve", DB_STORE = "kv", DB_KEY = "db";
@@ -44,12 +44,12 @@ function emptyDB() {
       siret: "", tvaIntra: "", ape: "8130Z", iban: "", bic: "", assurance: "",
       sapNumero: "", sapActif: true,
       prefixDevis: "DE", prefixFacture: "FA", validiteDevis: 30, delaiPaiement: 30,
-      tauxHoraire: 45, tvaDefaut: 20, acompteDefaut: 30, pluieSeuil: 5,
+      tauxHoraire: 45, tvaDefaut: 20, acompteDefaut: 30, pluieSeuil: 5, objEntretien: 50,
       mentionsDevis: "Devis gratuit. Les végétaux sont garantis un an sous réserve d'un arrosage conforme à nos recommandations.",
       mentionsFacture: "Pas d'escompte pour paiement anticipé. En cas de retard, pénalités au taux de 3 fois le taux d'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement (art. L441-10 du Code de commerce)."
     },
     counters: {}, clients: [], chantiers: [], catalogue: [], devis: [], factures: [],
-    contrats: [], equipes: [], employes: [], interventions: [], intemperies: [], depenses: [], retours: [], materiel: [], fournisseurs: [], commandes: [], absences: [], traitements: [], garanties: [], dechets: []
+    contrats: [], equipes: [], employes: [], interventions: [], intemperies: [], depenses: [], retours: [], materiel: [], fournisseurs: [], commandes: [], absences: [], traitements: [], garanties: [], dechets: [], suivi: {}
   };
 }
 function migrate(d) {
@@ -143,7 +143,7 @@ const STATUTS = {
   brouillon: ["Brouillon", "gris"], envoye: ["Envoyé", "bleu"], accepte: ["Accepté", "vert"], refuse: ["Refusé", "rouge"],
   emise: ["À payer", "bleu"], partiel: ["Payée en partie", "ambre"], payee: ["Payée", "vert"], retard: ["En retard", "rouge"],
   prevu: ["Prévu", "bleu"], fait: ["Fait", "vert"], annule: ["Annulé", "gris"],
-  a_planifier: ["À planifier", "ambre"], en_cours: ["En cours", "bleu"], termine: ["Terminé", "vert"], prospect: ["Prospect", "gris"]
+  classe: ["Doublon / autre version", "gris"], a_planifier: ["À planifier", "ambre"], en_cours: ["En cours", "bleu"], termine: ["Terminé", "vert"], prospect: ["Prospect", "gris"]
 };
 const badge = s => { const [t, c] = STATUTS[s] || [s, "gris"]; return `<span class="badge ${c}">${esc(t)}</span>`; };
 

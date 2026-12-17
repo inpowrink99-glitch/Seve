@@ -212,16 +212,25 @@ async function newDevis(clientId, chantierId) {
   const d = { id: uid(), numero: nextNumber("devis", t), clientId, chantierId, date: t, validite: addDays(t, +db.settings.validiteDevis || 30), objet: "", statut: "brouillon", lignes: [], remise: 0, acompte: +db.settings.acompteDefaut || 30, notes: "", factureIds: [] };
   db.devis.push(d); save(); go("devis/" + d.id);
 }
-let dvFilter = "tous";
+let dvFilter = "tous", dvPastille = "", dvSecteur = "";
 function viewDevisList(root) {
   const f = { tous: () => true, brouillon: d => d.statut === "brouillon", envoye: d => d.statut === "envoye", accepte: d => d.statut === "accepte", refuse: d => d.statut === "refuse" };
-  const list = db.devis.filter(f[dvFilter]).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
+  const list = db.devis.filter(f[dvFilter]).filter(d => (!dvPastille || pastilleOf(d) === dvPastille) && (!dvSecteur || (secteurOf(d) || "?") === dvSecteur)).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
   const pending = db.devis.filter(d => d.statut === "envoye");
+  const tot = list.filter(d => !PAST[pastilleOf(d)]?.ex).reduce((s, d) => s + totals(d).ttc, 0);
   root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("import", "Importer des devis", "up") + btn("new", "Nouveau devis", "plus", "primary")) +
     `<div class="toolbar">${chips([["tous", "Tous"], ["brouillon", "Brouillons"], ["envoye", "Envoyés"], ["accepte", "Acceptés"], ["refuse", "Refusés"]], dvFilter)}</div>
-    <div class="card flush">${list.length ? `<table class="t hover"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Date</th><th class="r">Total TTC</th><th>État</th></tr></thead><tbody>${list.map(d => `<tr data-href="#/devis/${d.id}"><td><a href="#/devis/${d.id}">${esc(d.numero)}</a>${d.importe ? `<small>Importé${d.pdf ? " · PDF" : ""}</small>` : ""}</td><td><b>${esc(clientName(clientOf(d)))}</b><small>${esc(d.objet || "Sans objet")}</small></td><td class="hide-s">${fdate(d.date)}</td><td class="r">${eur(totals(d).ttc)}</td><td>${badge(d.statut)}</td></tr>`).join("")}</tbody></table>` : empty("Aucun devis ici.", btn("new", "Créer un devis", "plus", "primary"))}</div>`;
+    <div class="pchips">${[["", "Toutes les pastilles"], ...PASTILLES.map(p => [p.k, p.k])].map(([k, l]) => `<button class="chip ${dvPastille === k ? "on" : ""}" aria-pressed="${dvPastille === k}" data-act="past" data-id="${esc(k)}">${pastilleDot(k)}${esc(l)}</button>`).join("")}
+      ${[["", "Tous secteurs"], ["Entretien", "Entretien"], ["Aménagement", "Aménagement"], ["?", "À classer"]].map(([k, l]) => `<button class="chip sect ${dvSecteur === k ? "on" : ""}" aria-pressed="${dvSecteur === k}" data-act="sect" data-id="${k}">${l}</button>`).join("")}</div>
+    ${dvPastille || dvSecteur ? `<p class="mut sm">${list.length} devis · ${eur(tot)} TTC${list.some(d => PAST[pastilleOf(d)]?.ex) ? " (hors doublons)" : ""}</p>` : ""}
+    <div class="card flush">${list.length ? `<table class="t hover dvl"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Date</th><th class="r hide-s">Total TTC</th><th class="hide-s">Pastille</th></tr></thead><tbody>${list.slice(0, 400).map(d => { const pk = pastilleOf(d); return `<tr data-href="#/devis/${d.id}" class="${PAST[pk]?.ex ? "mutrow" : ""}" style="--pc:${PAST[pk]?.c || "transparent"}"><td><a href="#/devis/${d.id}">${esc(d.numero)}</a><small>${fdate(d.date)}${secteurOf(d) ? " · " + secteurOf(d) : ""}</small></td><td><b>${esc(clientName(clientOf(d)))}</b><small>${esc(d.objet || "Sans objet")}</small><div class="show-s dvm"><b>${eur(totals(d).ttc)}</b>${pastilleSelect(d, `data-past="${d.id}"`)}</div></td><td class="hide-s">${fdate(d.date)}</td><td class="r hide-s">${eur(totals(d).ttc)}</td><td class="hide-s">${pastilleSelect(d, `data-past="${d.id}"`)}</td></tr>`; }).join("")}</tbody></table>${list.length > 400 ? `<p class="pad mut">${list.length - 400} devis plus anciens : filtrez pour les voir.</p>` : ""}` : empty("Aucun devis ici.", btn("new", "Créer un devis", "plus", "primary"))}</div>`;
   rowLinks(root);
-  on(root, { new: () => newDevis(), import: () => importDevis(), chip: k => { dvFilter = k; render(); } });
+  root.addEventListener("change", e => {
+    const s = e.target.closest("[data-past]"); if (!s) return;
+    const d = byId("devis", s.dataset.past); if (!d || !s.value) return;
+    setPastille(d, s.value); save(); setTimeout(render); toast("Pastille : " + s.value);
+  });
+  on(root, { new: () => newDevis(), import: () => importDevis(), chip: k => { dvFilter = k; render(); }, past: k => { dvPastille = dvPastille === k ? "" : k; render(); }, sect: k => { dvSecteur = dvSecteur === k ? "" : k; render(); } });
 }
 
 // Éditeur commun aux devis et aux factures en brouillon
@@ -285,6 +294,8 @@ function bindEditor(root, doc, kind) {
       if (k === "date" && kind === "facture" && doc.statut === "brouillon") { /* l'échéance se recalcule à la validation */ }
       if (k === "clientId") { doc.chantierId = db.chantiers.find(s => s.clientId === doc.clientId)?.id || ""; save(); return render(); }
       if (k === "statut") { save(); return render(); }
+      if (k === "pastille") { if (h.value) setPastille(doc, h.value); else { doc.statut = "brouillon"; doc.pastille = ""; } save(); return void setTimeout(render); }
+      if (k === "secteur") { save(); return render(); }
       refresh();
     }
   });
@@ -374,7 +385,7 @@ function viewDevisEdit(root, id) {
   const facs = (d.factureIds || []).map(i => byId("factures", i)).filter(Boolean);
   const locked = d.statut === "accepte" && facs.length > 0;
   root.innerHTML = head(`Devis ${d.numero}`, `${esc(clientName(clientOf(d)))}${chantierOf(d) ? " · " + esc(chantierOf(d).nom) : ""}`,
-    `<label class="stsel"><span class="sr">État</span><select data-h="statut" aria-label="État du devis">${["brouillon", "envoye", "accepte", "refuse"].map(s => `<option value="${s}" ${d.statut === s ? "selected" : ""}>${STATUTS[s][0]}</option>`).join("")}</select></label>` +
+    `<label class="stsel"><span class="sr">Pastille</span>${pastilleSelect(d, 'data-h="pastille"')}</label><label class="stsel"><span class="sr">Secteur</span><select data-h="secteur" aria-label="Secteur">${[["", `Secteur : ${secteurOf(d) || "à classer"}${d.secteur ? "" : " (auto)"}`], ...SECTEURS.map(s => [s, s])].map(([v, l]) => `<option value="${v}" ${(d.secteur || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` +
     (["brouillon", "envoye"].includes(d.statut) ? btn("signer", "Faire signer", "sign", "primary") : "") + btn("print", "Imprimer / PDF", "print") + btn("send", "Envoyer", "mail") + `<button class="ib" data-act="more" aria-label="Plus d'actions">${ICON.more}</button>`, "devis") + `
   ${d.importe ? `<div class="banner">${ICON.up}<div>Devis importé le ${fdate(d.importe)}${d.pdf ? ` depuis « ${esc(d.pdfNom || "PDF")} »` : ""}.</div>${d.pdf ? btn("pdf", "Voir le PDF d'origine", "quote") : ""}</div>` : ""}
   ${d.signature ? `<div class="banner ok">${ICON.sign}<div>Signé sur place le ${fdate(d.signeLe)}${d.signataire ? " par " + esc(d.signataire) : ""}.</div><img class="fsig" src="${d.signature}" alt="Signature du client"></div>` : ""}
@@ -737,7 +748,7 @@ const SETTINGS_FIELDS = [
   { k: "tvaDefaut", label: "TVA par défaut (%)", type: "number" },
   { k: "prefixDevis", label: "Préfixe des devis" }, { k: "prefixFacture", label: "Préfixe des factures" },
   { k: "validiteDevis", label: "Validité des devis (jours)", type: "number" }, { k: "delaiPaiement", label: "Délai de paiement (jours)", type: "number" },
-  { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" },
+  { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "objEntretien", label: "Objectif de devis d'entretien signés (%)", type: "number", help: "Affiché dans le suivi commercial." }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" },
   { k: "mentionsDevis", label: "Conditions imprimées sur les devis", type: "textarea" },
   { k: "mentionsFacture", label: "Mentions imprimées sur les factures", type: "textarea" }
 ];

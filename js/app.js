@@ -14,6 +14,7 @@ const NAV = [
   ["achats", "Achats", "box"],
   ["materiel", "Matériel", "tool"],
   ["heures", "Heures et absences", "clock"],
+  ["suivi", "Suivi commercial", "chart"],
   ["stats", "Statistiques", "chart"],
   ["temps", "Vrais temps", "clock"],
   ["registres", "Registres", "check"],
@@ -119,7 +120,7 @@ function viewDashboard(root) {
     ${kpi("Facturé ce mois (HT)", eur(caMois), `${eur(caAn)} depuis janvier`)}
     ${kpi("Reste à encaisser", eur(aEncaisser), retard.length ? `<span class="neg">${retard.length} facture${retard.length > 1 ? "s" : ""} en retard</span>` : "Aucun retard", "#/factures")}
     ${kpi("Devis en attente", String(enAttente.length), eur(enAttente.reduce((s, d) => s + totals(d).htNet, 0)) + " HT", "#/devis")}
-    ${kpi("Devis signés", taux === null ? "—" : taux + " %", `${accepted} accepté${accepted > 1 ? "s" : ""}, ${refused} refusé${refused > 1 ? "s" : ""}`)}
+    ${(() => { const ms = [...new Set(db.devis.filter(d => d.statut !== "brouillon").map(d => d.date.slice(0, 7)))].sort().pop(); if (!ms) return kpi("Devis signés", taux === null ? "—" : taux + " %", `${accepted} accepté${accepted > 1 ? "s" : ""}, ${refused} refusé${refused > 1 ? "s" : ""}`); const x = calcSuivi(db.devis.filter(d => d.date.startsWith(ms))); return kpi("Transformation " + moisLabel(ms), pct(x.tN), `${pct(x.tM)} en montant · ${x.ns} signés sur ${x.n}`, "#/suivi"); })()}
   </section>
   <div class="cols">
     <section class="card">
@@ -561,7 +562,7 @@ function sigPad(c) {
 
 /* ======================= Démarrage ======================= */
 // Une zone principale neuve à chaque affichage : les écouteurs de la page précédente disparaissent avec elle.
-function freshMain() { const old = $("#main"), n = old.cloneNode(false); old.replaceWith(n); return n; }
+function freshMain() { document.activeElement?.blur?.(); const old = $("#main"), n = old.cloneNode(false); old.replaceWith(n); return n; }
 function welcome() {
   freshMain();
   $("#main").innerHTML = `<section class="welcome">${LOGO}<h1>Bienvenue dans Sève</h1>
@@ -580,28 +581,34 @@ const VIEWS = {
   devis: viewDevisList, devisEdit: viewDevisEdit, factures: viewFactures, facture: viewFacture, attestations: viewAttestations,
   contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages,
   achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
-  temps: viewTemps, registres: viewRegistres
+  temps: viewTemps, registres: viewRegistres, suivi: viewSuivi
 };
 
 // Lien « …/Seve/#import=… » : reprend des devis d'un autre outil. Les données sont dans le lien lui-même
-// (après le #, jamais envoyé au serveur). Les devis déjà présents (même numéro) ne sont pas recréés.
+// (après le #, jamais envoyé au serveur). Un devis déjà présent (même numéro) n'est pas recréé :
+// sa pastille et son secteur sont mis à jour.
 async function importParLien() {
   const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
   if (!m) return false;
-  history.replaceState(null, "", location.pathname + "#/devis");
+  history.replaceState(null, "", location.pathname + "#/suivi");
   try {
     const bin = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
     const rows = JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
-    const tva = +db.settings.tvaDefaut || 20, ST = { "Transformé": "accepte", "Refusé": "refuse" };
-    const list = rows.map(([numero, date, client, titre, ttc, pastille, type, rem]) => ({
-      numero, date, client, objet: titre || "", statut: ST[pastille] || "envoye",
-      lignes: [{ id: uid(), type: "ligne", libelle: titre || "Montant du devis (repris du suivi)", unite: "forfait", qte: 1, pu: round2(ttc / (1 + tva / 100)), tva, temps: 0, sap: false }],
-      extra: { notes: [pastille && !ST[pastille] && pastille !== "Envoyé" ? "Suivi : " + pastille : "", type ? "Type : " + type : "", rem || ""].filter(Boolean).join(" · ") }
-    }));
+    const tva = +db.settings.tvaDefaut || 20, nouveaux = [];
+    let maj = 0;
+    for (const [numero, date, client, titre, ttc, pastille, type, rem] of rows) {
+      const p = PAST[pastille] ? pastille : "Envoyé", secteur = SECTEURS.includes(type) ? type : devinerSecteur(titre);
+      const ex = numero && db.devis.find(d => d.numero === numero);
+      if (ex) { if (ex.pastille !== p || ex.secteur !== secteur) { ex.pastille = p; ex.statut = PAST[p].statut; ex.secteur = secteur; maj++; } continue; }
+      nouveaux.push({ numero, date, client, objet: titre || "", statut: PAST[p].statut,
+        lignes: [{ id: uid(), type: "ligne", libelle: titre || "Montant du devis (repris du suivi)", unite: "forfait", qte: 1, pu: round2(ttc / (1 + tva / 100)), tva, temps: 0, sap: false }],
+        extra: { pastille: p, secteur, notes: rem || "" } });
+    }
     if (!db.catalogue.length) db.catalogue = defaultCatalogue();
     db.started = true;
-    const st = saveImported(list);
-    setTimeout(() => toast(st.devis ? `${st.devis} devis ajoutés${st.clients ? `, ${st.clients} clients créés` : ""}${st.doublons ? ` (${st.doublons} déjà présents)` : ""}` : `Tes ${st.doublons} devis étaient déjà dans Sève`), 300);
+    const st = saveImported(nouveaux);
+    save();
+    setTimeout(() => toast([st.devis ? `${st.devis} devis ajoutés` : "", maj ? `${maj} mis à jour (pastilles, secteurs)` : "", st.clients ? `${st.clients} clients créés` : ""].filter(Boolean).join(", ") || "Tout était déjà à jour"), 300);
   } catch (e) { setTimeout(() => toast("Ce lien d'import est incomplet ou abîmé."), 300); }
   return true;
 }
