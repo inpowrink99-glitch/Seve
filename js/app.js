@@ -583,13 +583,38 @@ const VIEWS = {
   temps: viewTemps, registres: viewRegistres
 };
 
+// Lien « …/Seve/#import=… » : reprend des devis d'un autre outil. Les données sont dans le lien lui-même
+// (après le #, jamais envoyé au serveur). Les devis déjà présents (même numéro) ne sont pas recréés.
+async function importParLien() {
+  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + "#/devis");
+  try {
+    const bin = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const rows = JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
+    const tva = +db.settings.tvaDefaut || 20, ST = { "Transformé": "accepte", "Refusé": "refuse" };
+    const list = rows.map(([numero, date, client, titre, ttc, pastille, type, rem]) => ({
+      numero, date, client, objet: titre || "", statut: ST[pastille] || "envoye",
+      lignes: [{ id: uid(), type: "ligne", libelle: titre || "Montant du devis (repris du suivi)", unite: "forfait", qte: 1, pu: round2(ttc / (1 + tva / 100)), tva, temps: 0, sap: false }],
+      extra: { notes: [pastille && !ST[pastille] && pastille !== "Envoyé" ? "Suivi : " + pastille : "", type ? "Type : " + type : "", rem || ""].filter(Boolean).join(" · ") }
+    }));
+    if (!db.catalogue.length) db.catalogue = defaultCatalogue();
+    db.started = true;
+    const st = saveImported(list);
+    setTimeout(() => toast(st.devis ? `${st.devis} devis ajoutés${st.clients ? `, ${st.clients} clients créés` : ""}${st.doublons ? ` (${st.doublons} déjà présents)` : ""}` : `Tes ${st.doublons} devis étaient déjà dans Sève`), 300);
+  } catch (e) { setTimeout(() => toast("Ce lien d'import est incomplet ou abîmé."), 300); }
+  return true;
+}
+
 (async function start() {
   await loadDB();
   shell();
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", async () => { if (/^#import=/.test(location.hash)) await importParLien(); render(); });
+  const importe = await importParLien();
   const vide = !db.started && !db.clients.length && !db.catalogue.length;
   // Lien « …/Seve/?demo » : ouvre directement l'appli avec les exemples, seulement si elle est vide (jamais sur vos données).
-  if (/[?&]demo\b/.test(location.search)) {
+  if (importe) render();
+  else if (/[?&]demo\b/.test(location.search)) {
     history.replaceState(null, "", location.pathname + (location.hash || "#/dashboard"));
     if (vide) { db = seedDemo(); save(); render(); toast("Données d'exemple chargées"); } else render();
   } else if (vide) welcome();
