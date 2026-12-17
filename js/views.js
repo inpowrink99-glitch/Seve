@@ -701,12 +701,18 @@ function viewCatalogue(root) {
       return items.length ? `<section class="card flush"><h2 class="cath">${esc(cat)}</h2><table class="t hover"><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Prix HT</th><th class="r hide-s">Achat</th><th class="r hide-s">Temps / unité</th><th class="hide-s">SAP</th></tr></thead><tbody>${items.map(c => `<tr data-act="edit" data-id="${c.id}" class="click"><td>${esc(c.libelle)}</td><td>${esc(c.unite)}</td><td class="r">${eur(c.pu)}</td><td class="r hide-s">${c.pa ? eur(c.pa) : "—"}</td><td class="r hide-s">${c.temps ? num(c.temps * 60, 1) + " min" : "—"}</td><td class="hide-s">${c.sap ? "Oui" : ""}</td></tr>`).join("")}</tbody></table></section>` : "";
     }).join("") || empty("Aucun ouvrage.");
   };
-  root.innerHTML = head("Ouvrages et prix", `${db.catalogue.length} ouvrages · vos prix de référence pour les devis`, btn("hausse", "Revaloriser les prix", "euro") + btn("new", "Nouvel ouvrage", "plus", "primary")) +
+  root.innerHTML = head("Ouvrages et prix", `${db.catalogue.length} ouvrages · vos prix de référence pour les devis`, btn("biblio", "Bibliothèque de prix", "book") + btn("hausse", "Revaloriser les prix", "euro") + btn("new", "Nouvel ouvrage", "plus", "primary")) +
     `<div class="toolbar"><label class="search">${ICON.search}<input type="search" placeholder="Rechercher un ouvrage…" aria-label="Rechercher"></label></div><div class="res"></div>`;
   $("input", root).addEventListener("input", e => { q = e.target.value; draw(); });
   on(root, {
     new: () => editOuvrage(),
     edit: id => editOuvrage(byId("catalogue", id)),
+    biblio: async () => {
+      const deja = new Set(db.catalogue.map(c => norm2(c.libelle))), manque = BIBLIO.filter(b => !deja.has(norm2(b.libelle))).length;
+      if (!manque) return toast("Tu as déjà toute la bibliothèque Sève");
+      if (!(await confirmBox(`Ajouter ${manque} ouvrages de la bibliothèque Sève à tes ouvrages ?`, "De la plantation à la petite maçonnerie, en passant par l'arrosage, le drainage, les clôtures et l'éclairage. Ce sont des prix indicatifs (région de Montpellier) : ajuste-les ensuite à tes tarifs. Tes ouvrages actuels ne changent pas.", "Ajouter"))) return;
+      toast(`${completerCatalogue()} ouvrages ajoutés`); rerender();
+    },
     hausse: async () => {
       const r = await formModal("Revaloriser tous les prix", [{ k: "pct", label: "Augmentation (%)", type: "number", def: 3, req: true, help: "Par exemple au 1er janvier. Les devis déjà faits ne changent pas." }], {}, { okLabel: "Appliquer" });
       if (r) { db.catalogue.forEach(c => c.pu = round2(c.pu * (1 + r.pct / 100))); toast(`Prix augmentés de ${num(r.pct)} %`); rerender(); }
