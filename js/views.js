@@ -212,19 +212,22 @@ async function newDevis(clientId, chantierId) {
   const d = { id: uid(), numero: nextNumber("devis", t), clientId, chantierId, date: t, validite: addDays(t, +db.settings.validiteDevis || 30), objet: "", statut: "brouillon", lignes: [], remise: 0, acompte: +db.settings.acompteDefaut || 30, notes: "", factureIds: [] };
   db.devis.push(d); save(); go("devis/" + d.id);
 }
-let dvFilter = "tous", dvPastille = "", dvSecteur = "";
+let dvFilter = "tous", dvPastille = "", dvSecteur = "", dvQ = "";
+const sansAccents = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function viewDevisList(root) {
   const f = { tous: () => true, brouillon: d => d.statut === "brouillon", envoye: d => d.statut === "envoye", accepte: d => d.statut === "accepte", refuse: d => d.statut === "refuse" };
-  const list = db.devis.filter(f[dvFilter]).filter(d => (!dvPastille || pastilleOf(d) === dvPastille) && (!dvSecteur || (secteurOf(d) || "?") === dvSecteur)).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
+  const list = db.devis.filter(f[dvFilter]).filter(d => (!dvPastille || pastilleOf(d) === dvPastille) && (!dvSecteur || (secteurOf(d) || "?") === dvSecteur) && (!dvQ || sansAccents(`${d.numero} ${clientName(clientOf(d))} ${d.objet}`).includes(sansAccents(dvQ)))).sort((a, b) => b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
   const pending = db.devis.filter(d => d.statut === "envoye");
   const tot = list.filter(d => !PAST[pastilleOf(d)]?.ex).reduce((s, d) => s + totals(d).ttc, 0);
   root.innerHTML = head("Devis", `${pending.length} en attente de réponse · ${eur(pending.reduce((s, d) => s + totals(d).htNet, 0))} HT`, btn("import", "Importer des devis", "up") + btn("new", "Nouveau devis", "plus", "primary")) +
-    `<div class="toolbar">${chips([["tous", "Tous"], ["brouillon", "Brouillons"], ["envoye", "Envoyés"], ["accepte", "Acceptés"], ["refuse", "Refusés"]], dvFilter)}</div>
+    `<div class="toolbar"><label class="search">${ICON.search}<input type="search" id="dvq" value="${esc(dvQ)}" placeholder="Client, n° ou objet du devis…" aria-label="Rechercher un devis" autocomplete="off"></label></div>
+    <div class="toolbar">${chips([["tous", "Tous"], ["brouillon", "Brouillons"], ["envoye", "Envoyés"], ["accepte", "Acceptés"], ["refuse", "Refusés"]], dvFilter)}</div>
     <div class="pchips">${[["", "Toutes les pastilles"], ...PASTILLES.map(p => [p.k, p.k])].map(([k, l]) => `<button class="chip ${dvPastille === k ? "on" : ""}" aria-pressed="${dvPastille === k}" data-act="past" data-id="${esc(k)}">${pastilleDot(k)}${esc(l)}</button>`).join("")}
       ${[["", "Tous secteurs"], ["Entretien", "Entretien"], ["Aménagement", "Aménagement"], ["?", "À classer"]].map(([k, l]) => `<button class="chip sect ${dvSecteur === k ? "on" : ""}" aria-pressed="${dvSecteur === k}" data-act="sect" data-id="${k}">${l}</button>`).join("")}</div>
-    ${dvPastille || dvSecteur ? `<p class="mut sm">${list.length} devis · ${eur(tot)} TTC${list.some(d => PAST[pastilleOf(d)]?.ex) ? " (hors doublons)" : ""}</p>` : ""}
+    ${dvPastille || dvSecteur || dvQ ? `<p class="mut sm">${list.length} devis · ${eur(tot)} TTC${list.some(d => PAST[pastilleOf(d)]?.ex) ? " (hors doublons)" : ""}</p>` : ""}
     <div class="card flush">${list.length ? `<table class="t hover dvl"><thead><tr><th>N°</th><th>Client / objet</th><th class="hide-s">Date</th><th class="r hide-s">Total TTC</th><th class="hide-s">Pastille</th></tr></thead><tbody>${list.slice(0, 400).map(d => { const pk = pastilleOf(d); return `<tr data-href="#/devis/${d.id}" class="${PAST[pk]?.ex ? "mutrow" : ""}" style="--pc:${PAST[pk]?.c || "transparent"}"><td><a href="#/devis/${d.id}">${esc(d.numero)}</a><small>${fdate(d.date)}${secteurOf(d) ? " · " + secteurOf(d) : ""}</small></td><td><b>${esc(clientName(clientOf(d)))}</b><small>${esc(d.objet || "Sans objet")}</small><div class="show-s dvm"><b>${eur(totals(d).ttc)}</b>${pastilleSelect(d, `data-past="${d.id}"`)}</div></td><td class="hide-s">${fdate(d.date)}</td><td class="r hide-s">${eur(totals(d).ttc)}</td><td class="hide-s">${pastilleSelect(d, `data-past="${d.id}"`)}</td></tr>`; }).join("")}</tbody></table>${list.length > 400 ? `<p class="pad mut">${list.length - 400} devis plus anciens : filtrez pour les voir.</p>` : ""}` : empty("Aucun devis ici.", btn("new", "Créer un devis", "plus", "primary"))}</div>`;
   rowLinks(root);
+  let tq; $("#dvq", root).addEventListener("input", e => { clearTimeout(tq); tq = setTimeout(() => { dvQ = e.target.value; render(); const i = $("#dvq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); });
   root.addEventListener("change", e => {
     const s = e.target.closest("[data-past]"); if (!s) return;
     const d = byId("devis", s.dataset.past); if (!d || !s.value) return;
@@ -755,7 +758,7 @@ const SETTINGS_FIELDS = [
 function viewReglages(root) {
   root.innerHTML = head("Réglages", "Ces informations apparaissent sur vos devis et factures", btn("saveS", "Enregistrer", "check", "primary")) + `
   <section class="card"><h2>Votre entreprise</h2><form class="grid2 sform" onsubmit="return false">${SETTINGS_FIELDS.map(f => fieldHTML(f, db.settings[f.k])).join("")}</form></section>
-  <section class="card"><h2>Sauvegarde</h2><p class="mut">Vos données sont enregistrées sur cet appareil. Téléchargez une sauvegarde régulièrement, et pour passer d'un appareil à l'autre.</p>
+  <section class="card"><h2>Sauvegarde</h2><p class="mut">Vos données sont enregistrées sur cet appareil. Téléchargez une sauvegarde régulièrement, et pour passer d'un appareil à l'autre.${db.settings.derniereSauvegarde ? ` Dernière sauvegarde : ${fdate(db.settings.derniereSauvegarde)}.` : ""}</p>
     <div class="acts">${btn("export", "Télécharger une sauvegarde", "down")}${btn("import", "Restaurer une sauvegarde", "up")}</div></section>
   <section class="card"><h2>Installer l'application <small class="mut">· version ${APP_VERSION} · © 2026 Sève, tous droits réservés</small></h2><p class="mut">Sur téléphone : ouvrez cette page dans Chrome (Android) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Sur ordinateur : icône d'installation dans la barre d'adresse de Chrome ou Edge.</p></section>
   <section class="card"><h2>Données</h2><div class="acts">${hasDemo() ? btn("noDemo", "Effacer les exemples", "trash") : ""}${btn("demo", "Charger les données d'exemple", "")}${btn("reset", "Tout effacer", "trash", "danger")}</div></section>`;
@@ -765,11 +768,7 @@ function viewReglages(root) {
       Object.assign(db.settings, readFields(form, SETTINGS_FIELDS)); db.started = true;
       toast("Réglages enregistrés"); rerender();
     },
-    export: () => {
-      const blob = new Blob([JSON.stringify(db)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `seve-sauvegarde-${today()}.json`; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    },
+    export: () => { sauvegarder(); toast("Sauvegarde téléchargée"); rerender(); },
     import: () => {
       const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/json,.json";
       inp.onchange = async () => {

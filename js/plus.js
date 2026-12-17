@@ -240,15 +240,17 @@ function viewStats(root) {
 
 /* ======================= Recherche globale ======================= */
 function searchResults(q) {
-  q = q.trim().toLowerCase();
+  const sansAcc = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  q = sansAcc(q.trim());
   if (q.length < 2) return `<p class="mut">Tapez au moins 2 lettres : nom de client, ville, n° de devis ou de facture, chantier…</p>`;
-  const has = s => String(s || "").toLowerCase().includes(q);
+  const has = s => sansAcc(s).includes(q) || (/^[\d ]+$/.test(q) && String(s || "").replace(/\D/g, "").includes(q.replace(/\D/g, "")));
   const groups = [
     ["Clients", db.clients.filter(c => has(clientName(c)) || has(c.ville) || has(c.tel) || has(c.email)).map(c => [`#/client/${c.id}`, clientName(c), c.ville])],
     ["Chantiers", db.chantiers.filter(s => has(s.nom) || has(s.ville) || has(s.adresse)).map(s => [`#/chantier/${s.id}`, s.nom, clientName(clientOf(s))])],
     ["Devis", db.devis.filter(d => has(d.numero) || has(d.objet) || has(clientName(clientOf(d)))).map(d => [`#/devis/${d.id}`, `${d.numero} · ${d.objet || ""}`, `${clientName(clientOf(d))} · ${eur(totals(d).ttc)}`])],
     ["Factures", db.factures.filter(f => has(f.numero) || has(f.objet) || has(clientName(clientOf(f)))).map(f => [`#/facture/${f.id}`, `${f.numero || "Brouillon"} · ${f.objet || ""}`, `${clientName(clientOf(f))} · ${eur(totals(f).ttc)}`])],
     ["Commandes", db.commandes.filter(c => has(c.numero) || has(byId("fournisseurs", c.fournisseurId)?.nom)).map(c => [`#/commande/${c.id}`, c.numero, byId("fournisseurs", c.fournisseurId)?.nom])],
+    ["Fournisseurs", db.fournisseurs.filter(f => has(f.nom) || has(f.categorie) || has(f.email) || has(f.tel)).map(f => [premierTel(f.tel) ? `tel:${premierTel(f.tel)}` : f.email ? `mailto:${f.email}` : "#/achats", f.nom, [f.categorie, f.tel].filter(Boolean).join(" · ")])],
     ["Matériel", db.materiel.filter(m => has(m.nom) || has(m.marque) || has(m.numero)).map(m => ["#/materiel", m.nom, m.marque])]
   ].filter(g => g[1].length);
   return groups.length ? groups.map(([t, items]) => `<h3 class="cat">${t}</h3>${items.slice(0, 6).map(([h, a, b]) => `<a class="pick-it" href="${h}"><span>${esc(a)}</span><b>${esc(b || "")}</b></a>`).join("")}`).join("") : `<p class="mut">Rien trouvé.</p>`;

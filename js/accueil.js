@@ -63,9 +63,30 @@ function clientsARelancer(max = 10) {
 function carteRelances() {
   const l = clientsARelancer(10);
   return `<section class="card acc"><div class="ch"><h2>${l.length || "Aucun"} client${l.length > 1 ? "s" : ""} à relancer</h2><a href="#/devis" class="lnk">Devis</a></div>
-    ${l.length ? `<ul class="list rel">${l.map(({ d, p, jours, ttc }) => { const c = clientOf(d), tel = (c?.tel || "").replace(/\s/g, ""); return `<li><div><b>${pastilleDot(p)}${esc(clientName(c))}</b><small><a href="#/devis/${d.id}">${esc(d.numero)}</a> · ${eur(ttc)} · ${esc(p)} · sans nouvelles depuis ${jours} j</small></div><span class="relb">${tel ? `<a class="ib" href="tel:${esc(tel)}" aria-label="Appeler">${ICON.call}</a>` : ""}<button class="btn sm" data-act="relDev" data-id="${d.id}">${ICON.check}<span>Relancé</span></button></span></li>`; }).join("")}</ul>
+    ${l.length ? `<ul class="list rel">${l.map(({ d, p, jours, ttc }) => { const c = clientOf(d), tel = premierTel(c?.tel), msg = msgRelance(d); return `<li><div><b>${pastilleDot(p)}${esc(clientName(c))}</b><small><a href="#/devis/${d.id}">${esc(d.numero)}</a> · ${eur(ttc)} · ${esc(p)} · sans nouvelles depuis ${jours} j</small></div><span class="relb">${tel ? `<a class="ib" href="tel:${esc(tel)}" aria-label="Appeler" title="Appeler">${ICON.call}</a><a class="ib" href="sms:${esc(tel)}?body=${encodeURIComponent(msg)}" aria-label="SMS" title="SMS prérédigé">💬</a>` : ""}${c?.email ? `<a class="ib" href="mailto:${esc(c.email)}?subject=${encodeURIComponent("Votre devis " + d.numero)}&body=${encodeURIComponent(msg)}" aria-label="E-mail" title="E-mail prérédigé">${ICON.mail}</a>` : ""}${!tel && !c?.email ? `<button class="btn sm ghost" data-act="coord" data-id="${c?.id || ""}">+ Numéro</button>` : ""}<button class="btn sm" data-act="relDev" data-id="${d.id}">${ICON.check}<span>Relancé</span></button></span></li>`; }).join("")}</ul>
     <p class="hint">« Va signer » d'abord, puis les plus gros montants. Un devis relancé revient au bout de 7 jours s'il n'a pas bougé.</p>` : `<p class="mut">Personne à relancer pour l'instant.</p>`}
   </section>`;
+}
+function msgRelance(d) {
+  const c = clientOf(d), s = db.settings;
+  return `Bonjour ${clientName(c)},\n\nJe me permets de revenir vers vous au sujet de notre devis ${d.numero}${d.objet ? ` (${d.objet})` : ""} d'un montant de ${eur(totals(d).ttc)} TTC. Avez-vous pu en prendre connaissance ? Je reste à votre disposition pour en parler ou l'ajuster si besoin.\n\nBien cordialement,\n${s.societe}${s.tel ? "\n" + s.tel : ""}`;
+}
+async function coordonnees(id) {
+  const c = byId("clients", id); if (!c) return;
+  const r = await formModal(`Coordonnées de ${clientName(c)}`, [{ k: "tel", label: "Téléphone", type: "tel" }, { k: "email", label: "E-mail", type: "email" }], c, { okLabel: "Enregistrer" });
+  if (r) { Object.assign(c, r); save(); render(); toast("Coordonnées enregistrées"); }
+}
+/* ---------- Rappel de sauvegarde ---------- */
+function sauvegarder() {
+  const blob = new Blob([JSON.stringify(db)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `seve-sauvegarde-${today()}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  db.settings.derniereSauvegarde = today(); save();
+}
+function rappelSauvegarde() {
+  const n = db.devis.length + db.clients.length + db.fournisseurs.length, last = db.settings.derniereSauvegarde;
+  if (n < 10 || (typeof hasDemo === "function" && hasDemo()) || (last && last >= addDays(today(), -14))) return "";
+  return `<div class="banner warn">${ICON.down}<div><b>${last ? `Dernière sauvegarde il y a ${Math.round((parseISO(today()) - parseISO(last)) / 864e5)} jours` : "Tu n'as jamais sauvegardé tes données"}</b><br>Tes devis, clients et fournisseurs ne sont que sur cet appareil. Télécharge une copie et range-la sur ton ordi ou ton Drive : en cas de perte, tu restaures tout depuis Réglages.</div><div class="acts">${btn("sauver", "Télécharger une sauvegarde", "down", "primary")}</div></div>`;
 }
 function marquerRelance(id) {
   const d = byId("devis", id); if (!d) return;
@@ -91,5 +112,5 @@ function carteFournitures() {
   </section>`;
 }
 
-function accueilHaut() { return `<div class="accgrid">${carteObjectif()}${carteMeteo()}${carteRelances()}${carteFournitures()}</div>`; }
-const accueilActions = { relDev: id => marquerRelance(id), voirFam: k => { cmdFam = k; go("commander"); } };
+function accueilHaut() { return `${rappelSauvegarde()}<div class="accgrid">${carteObjectif()}${carteMeteo()}${carteRelances()}${carteFournitures()}</div>`; }
+const accueilActions = { relDev: id => marquerRelance(id), coord: id => coordonnees(id), sauver: () => { sauvegarder(); render(); toast("Sauvegarde téléchargée"); }, voirFam: k => { cmdFam = k; go("commander"); } };

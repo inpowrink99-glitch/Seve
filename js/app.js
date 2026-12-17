@@ -644,6 +644,7 @@ async function importParLien() {
 
 (async function start() {
   await loadDB();
+  try { navigator.storage?.persist?.(); } catch { /* navigateur sans cette option */ }
   shell();
   window.addEventListener("hashchange", async () => { if (/^#(import|fournisseurs)=/.test(location.hash)) await importParLien(); render(); });
   const importe = await importParLien();

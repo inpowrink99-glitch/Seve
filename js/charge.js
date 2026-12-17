@@ -80,6 +80,7 @@ function viewCharge(root) {
   </tbody></table></div></section>` : ""}
   ${tableauMois()}
   <section class="card"><div class="ch"><h2>Signé, sans mois prévu</h2><span class="mut">${num(apH, 0)} h</span></div>
+    ${ap.length > 3 ? `<div class="acts">${btn("toutFait", "Marquer comme fait tout ce qui est signé avant…", "check", "ghost")}</div>` : ""}
     ${ap.length ? `<ul class="list rel">${ap.slice(0, chAp).map(({ d, h, est }) => `<li><div><b>${esc(clientName(clientOf(d)))}</b><small><a href="#/devis/${d.id}">${esc(d.numero)}</a> · ${esc(d.objet || "")}</small><small>Signé le ${fdate(d.date)} · ${eur(totals(d).htNet)} HT · <b>${num(h, 0)} h</b>${est ? " estimées" : ""}</small></div><span class="relb">${selMois(d)}${btnI("fait", "Déjà fait", "check", "ghost sm", d.id)}${btnI("planif", "Planifier", "cal", "sm", d.id)}</span></li>`).join("")}</ul>${ap.length > chAp ? `<div class="acts">${btn("plusAp", `Voir les ${ap.length - chAp} autres`, "down", "ghost")}</div>` : ""}
     <p class="hint">Heures « estimées » : pour les devis sans temps détaillés, Sève les calcule depuis le montant HT (moins la part de fournitures) divisé par ton taux horaire de ${eur(+db.settings.tauxHoraire || 45)}. Seuls les devis signés depuis 6 mois et pas encore facturés apparaissent.</p>` : `<p class="mut">Rien à planifier.</p>`}
   </section>
@@ -94,6 +95,11 @@ function viewCharge(root) {
   });
   on(root, {
     planning: () => go("planning"),
+    toutFait: async () => {
+      const r = await formModal("Chantiers déjà réalisés", [{ k: "date", label: "Tout ce qui est signé avant le", type: "date", def: addDays(today(), -60), help: "Ces devis sortent du plan de charge. Tu peux toujours les retrouver dans Devis." }], {}, { okLabel: "Marquer comme fait" });
+      if (!r) return;
+      const l = aPlanifier().filter(x => x.d.date < r.date); l.forEach(x => x.d.realise = today()); save(); render(); toast(`${l.length} devis marqués comme faits`);
+    },
     nb: k => { chNb = +k; render(); }, plusAp: () => { chAp += 30; render(); },
     cm: m => { chMois = m; render(); },
     eq: v => { const [id, eq] = v.split(":"), d = byId("devis", id); d.planEquipe = d.planEquipe === eq && eq !== "" ? "" : eq; save(); render(); },
