@@ -49,14 +49,46 @@ function ouvrage(prefix) {
 }
 // Libellé propre pour un travail que je ne connais pas.
 function libelleLibre(t) {
-  const VIDE = /^(je|j|on|il|nous|veux|voudrais|souhaite|aimerais|faut|faudrait|dois|vais|va|mettre|ajouter|ajoute|rajoute|rajouter|dans|mon|ma|le|la|les|l|un|une|des|du|de|d|devis|faire|aussi|stp|svp|me|moi|aussi|egalement|prevoir|pour|creer)$/;
+  const VIDE = /^(je|j|on|il|nous|veux|veu|vx|mettr|mo|voudrais|souhaite|aimerais|faut|faudrait|dois|vais|va|mettre|ajouter|ajoute|rajoute|rajouter|dans|mon|ma|le|la|les|l|un|une|des|du|de|d|devis|faire|aussi|stp|svp|me|moi|aussi|egalement|prevoir|pour|creer)$/;
   const w = sansMesures(t).split(" ").filter(Boolean);
   while (w.length && VIDE.test(w[0])) w.shift();
   const s = w.join(" ").replace(/[€$]/g, "").replace(/ (d|l) /g, (x, a) => a === "d" ? " de " : " le ").replace(/ (un|une) /g, " ").replace(/\s+/g, " ").trim();
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
 const N = "(\\d+(?:\\.\\d+)?)";
-const prepTexte = s => motsEnChiffres(norm2(s)).replace(/(\d)\s*,\s*(\d)/g, "$1.$2").replace(/×|\*/g, " x ");
+// Fautes de frappe : chaque mot inconnu est remplacé par le mot du métier le plus proche (« sterille » → sterile, « terasse » → terrasse).
+const COMMUNS = "avec pour dans sans sous chez entre autour devant derriere cote cotes aussi encore puis ensuite comme mais donc alors tout tous toute toutes plus moins tres bien fait faire faut veux veut voudrais voudrait aimerais souhaite mettre ajouter ajoute rajoute devis client cliente maison jardin terrain merci bonjour salut long longue large haut haute metre metres environ peux peut cette celle celui notre votre leur leurs elle elles nous vous ils quoi quel quelle combien prix euro euros cout coute total heure heures jour jours semaine mois prevoir estimer chiffrer refaire refait nouveau nouvelle ancien ancienne vieux vieille petit petite grand grande gros grosse oui non stp svp".split(" ");
+let VOCAB = null, VOCAB_N = -1;
+function vocab() {
+  if (VOCAB && VOCAB_N === db.catalogue.length) return VOCAB;
+  const v = new Set(COMMUNS);
+  const ajoute = t => { for (const w of norm2(t).split(/[^a-z]+/)) if (w.length >= 4) { v.add(w); if (/[sx]$/.test(w) && w.length >= 5) v.add(w.slice(0, -1)); } };
+  for (const b of BIBLIO) { ajoute(b.libelle); ajoute(b.re.source.replace(/\\[a-z]/g, " ")); }
+  for (const c of db.catalogue) ajoute(c.libelle);
+  VOCAB = [...v]; VOCAB_N = db.catalogue.length; return VOCAB;
+}
+function distance(a, b, max) { // Damerau-Levenshtein (une inversion de deux lettres compte pour une faute)
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function corriger(t) {
+  const V = vocab(), connus = new Set(V);
+  return t.replace(/[a-z]{4,}/g, w => {
+    if (connus.has(w) || BIBLIO.some(b => b.re.test(w))) return w;
+    const max = w.length >= 7 ? 2 : 1;
+    let best = w, bd = max + 1;
+    for (const x of V) { const dd = distance(w, x, max); if (dd < bd || (dd === bd && x[0] === w[0] && best[0] !== w[0])) { best = x; bd = dd; } }
+    return bd <= 1 || (bd <= max && best[0] === w[0]) ? best : w;
+  });
+}
+const prepTexte = s => corriger(motsEnChiffres(norm2(s)).replace(/(\d)\s*,\s*(\d)/g, "$1.$2").replace(/×|\*/g, " x "));
 // Mesures trouvées dans un morceau de texte.
 function mesures(t) {
   const g = re => { const m = t.match(re); return m ? +m[1] : null; };
@@ -135,7 +167,7 @@ function lireReponse(txt, unite) {
 }
 function suggestions() {
   const S = [], libs = AS.lignes.map(l => norm2(l.c.libelle));
-  const surf = AS.lignes.filter(l => l.c.unite === "m²" && SURFACIQUES.test(norm2(l.c.libelle)) && l.qte).reduce((s, l) => s + l.qte, 0);
+  const surf = AS.lignes.filter(l => l.c.unite === "m²" && SURFACIQUES.test(norm2(l.c.libelle)) && !/bois|composite|plots|lambourdes/.test(norm2(l.c.libelle)) && l.qte).reduce((s, l) => s + l.qte, 0);
   if (surf && !libs.some(l => /decaissement/.test(l))) { const o = ouvrage("Décaissement"); if (o) S.push({ texte: `Faut-il décaisser avant ? Je compte 15 cm sur ${num(surf)} m², soit <b>${num(round2(surf * 0.15))} m³</b> de terre à enlever.`, ligne: { ...o, qte: round2(surf * 0.15) } }); }
   const gros = AS.lignes.some(l => ["Création", "Maçonnerie", "Plantation", "Clôture", "Arrosage"].includes(l.c.categorie));
   if (gros && !libs.some(l => /deplacement/.test(l))) { const o = ouvrage("Déplacement et installation"); if (o) S.push({ texte: `J'ajoute le déplacement et l'installation de chantier (${eur(o.c.pu)} HT) ?`, ligne: { ...o, qte: 1 } }); }
