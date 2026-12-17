@@ -366,6 +366,15 @@ a.sc>div{padding:12px 14px}a.sc small{display:block;color:var(--mut)}a.sc .nx{co
 .acts0{display:flex;gap:4px;align-items:center}
 .tour{margin-bottom:14px}.tour h3{display:flex;align-items:center;gap:8px;margin:0 0 6px}.tour ol{margin:0 0 6px;padding-left:22px}.tour li{margin:3px 0}.tour li small{display:block;color:var(--mut)}
 .pos{color:var(--ok,#2f7d4a)}
+.trgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}
+.trf{border-top:5px solid var(--tc);display:flex;flex-direction:column;gap:10px}
+.trh h2{margin:0;font-size:20px}.trh p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.trs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.trq{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--mut)}.trq input{width:78px;padding:6px 8px}
+.tro{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}.tro label{display:inline-flex;gap:6px;align-items:center}
+.trp{background:color-mix(in srgb,var(--tc) 10%,transparent);border-radius:10px;padding:12px 14px}.trp b{font-size:28px;line-height:1.1;color:var(--tc)}.trp>span{color:var(--mut)}.trp small{display:block;margin-top:4px;color:var(--mut)}.trp small.pos{color:var(--ok,#2f7d4a)}.trp small.pos b{font-size:inherit;color:inherit}
+.trl{margin:6px 0 0;padding-left:18px;font-size:14px}.trl li{margin:2px 0}.trl span{color:var(--mut)}
+.trf .acts{margin-top:auto}
+@media (max-width:899px){.trgrid{grid-template-columns:1fr}}
 @media print{
   @page{size:A4;margin:14mm 14mm 16mm}
   html,body{background:#fff;color:#111;font-size:10.5pt}
@@ -389,6 +398,7 @@ a.sc>div{padding:12px 14px}a.sc small{display:block;color:var(--mut)}a.sc .nx{co
   .psign{display:grid;grid-template-columns:1fr 1fr;gap:10mm;margin-top:8mm;break-inside:avoid}.psign div{min-height:30mm;border:1px solid #ccc;border-radius:6px;padding:6px 8px;font-size:9pt;color:#555}.psign div:empty{border:0}
   .pfoot{margin-top:10mm;border-top:1px solid #ccc;padding-top:4px;font-size:8pt;color:#666;text-align:center}
   .r{text-align:right}
+  .ptarh{font-size:13pt;color:#24603a;margin:6mm 0 1mm;break-after:avoid}.ptar .pt td small{color:#2f7d4a;font-size:8pt}
 }
 </style>
 </head>
@@ -406,6 +416,7 @@ a.sc>div{padding:12px 14px}a.sc small{display:block;color:var(--mut)}a.sc .nx{co
 <script src="js/previsionnel.js"></script>
 <script src="js/charge.js"></script>
 <script src="js/assistant.js"></script>
+<script src="js/tarifs.js"></script>
 <script src="js/accueil.js"></script>
 <script src="js/app.js"></script>
 </body></html>

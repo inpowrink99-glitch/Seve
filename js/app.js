@@ -11,6 +11,7 @@ const NAV = [
   ["chantiers", "Chantiers", "site"],
   ["devis", "Devis", "quote"],
   ["assistant", "Assistant devis", "sign"],
+  ["tarifs", "Tarifs", "euro"],
   ["factures", "Factures", "invoice"],
   ["contrats", "Contrats d'entretien", "repeat"],
   ["commander", "À commander", "box"],
@@ -586,7 +587,7 @@ const VIEWS = {
   clients: viewClients, client: viewClient, chantiers: viewChantiers, chantier: viewChantier,
   devis: viewDevisList, devisEdit: viewDevisEdit, factures: viewFactures, facture: viewFacture, attestations: viewAttestations,
   contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages,
-  commander: viewCommander, assistant: viewAssistant, charge: viewCharge, previsionnel: viewPrevisionnel, achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
+  commander: viewCommander, assistant: viewAssistant, tarifs: viewTarifs, charge: viewCharge, previsionnel: viewPrevisionnel, achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
   temps: viewTemps, registres: viewRegistres, suivi: viewSuivi
 };
 

@@ -1,7 +1,7 @@
 // Sève — cœur de l'appli : stockage, calculs, outils d'affichage.
 // © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
-const APP_VERSION = "1.13.3";
+const APP_VERSION = "1.14.0";
 
 /* ---------- Stockage (IndexedDB, tout en mémoire pendant l'utilisation) ---------- */
 const DB_NAME = "seve", DB_STORE = "kv", DB_KEY = "db";
