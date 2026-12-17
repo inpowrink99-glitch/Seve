@@ -55,6 +55,11 @@ const RECH_MTP = {
   eclairage: "éclairage extérieur jardin professionnel Montpellier"
 };
 
+// Mes fournisseurs (ceux de l'entreprise) qui vendent une famille.
+const normNom = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const fournFam = (x, k) => (x.familles || []).includes(k) || (x.categorie || "").includes(FAM[k].nom);
+const mesFourn = k => db.fournisseurs.filter(x => fournFam(x, k)).sort((a, b) => a.nom.localeCompare(b.nom));
+const premierTel = t => (String(t || "").match(/\+?\d[\d .]{7,}\d/) || [""])[0].replace(/[ .]/g, "");
 // Ce qu'un devis demande comme fournitures : { fam: { lignes: [...], titre: bool } }
 function fournituresDevis(d) {
   const out = {};
@@ -94,7 +99,7 @@ function viewCommander(root) {
   <div class="toolbar">${chipsG([["signes", "Devis signés"], ["vasigner", "Signés + Va signer"]], cmdQui, "qui")}</div>
   <div class="toolbar">${chipsG([["1", "Dernier mois"], ["3", "3 derniers mois"], ["12", "12 derniers mois"], ["tout", "Tout"]], cmdPeriode, "per")}</div>
   ${sel ? familleDetail(sel) : `
-  ${parFam.length ? `<div class="famgrid">${parFam.map(({ f, tous, reste }) => `<button class="card fam" data-act="fam" data-id="${f.k}" style="--fc:${f.c}"><span class="fdot"></span><b>${f.nom}</b><small>${f.desc}</small><span class="fnum"><b>${reste.length}</b> devis à commander${tous.length > reste.length ? ` · ${tous.length - reste.length} déjà fait${tous.length - reste.length > 1 ? "s" : ""}` : ""}</span></button>`).join("")}</div>`
+  ${parFam.length ? `<div class="famgrid">${parFam.map(({ f, tous, reste }) => `<button class="card fam" data-act="fam" data-id="${f.k}" style="--fc:${f.c}"><span class="fdot"></span><b>${f.nom}</b><small>${f.desc}${mesFourn(f.k).length ? ` · ${mesFourn(f.k).length} de tes fournisseurs` : ""}</small><span class="fnum"><b>${reste.length}</b> devis à commander${tous.length > reste.length ? ` · ${tous.length - reste.length} déjà fait${tous.length - reste.length > 1 ? "s" : ""}` : ""}</span></button>`).join("")}</div>`
     : empty("Aucune fourniture repérée dans les devis de cette période. Élargis la période ou ajoute les devis « Va signer ».")}
   <p class="hint">Sève lit l'objet et les lignes de chaque devis pour repérer les fournitures. Pour tes devis repris de ton suivi, seul le titre est connu : les quantités sont à reprendre sur le devis.</p>`}`;
   rowLinks(root);
@@ -106,7 +111,7 @@ function viewCommander(root) {
     fait: id => { const d = byId("devis", id); d.commandeFam = Object.assign({}, d.commandeFam, { [cmdFam]: today() }); save(); render(); toast("Marqué comme commandé"); },
     defait: id => { const d = byId("devis", id); if (d.commandeFam) delete d.commandeFam[cmdFam]; save(); render(); },
     addF: i => { const s = FOURN_MTP[+i]; let f = db.fournisseurs.find(x => x.nom === s.nom); if (!f) { f = { id: uid(), nom: s.nom, categorie: FAM[s.f].nom, contact: "", tel: "", email: "", adresse: s.lieu, notes: [s.info, s.site].filter(Boolean).join(" · ") }; db.fournisseurs.push(f); save(); } toast(`${s.nom} est dans tes fournisseurs`); render(); },
-    cmd: () => creerCommande(sel)
+    cmd: () => creerCommande(sel), cmdF: id => creerCommande(sel, id), mesF: () => { achTab = "fournisseurs"; go("achats"); }
   });
 }
 
@@ -114,7 +119,8 @@ function familleDetail({ f, tous, reste }) {
   const faits = tous.filter(x => dejaCommande(x.d, f.k));
   const qtes = {};
   for (const { d, f: ff } of reste) for (const l of ff[f.k].lignes) { const key = `${l.libelle}|${l.unite}`; qtes[key] = qtes[key] || { libelle: l.libelle, unite: l.unite, qte: 0 }; qtes[key].qte += +l.qte || 0; }
-  const fourn = FOURN_MTP.map((s, i) => ({ s, i })).filter(x => x.s.f === f.k);
+  const mes = mesFourn(f.k), nm = mes.map(x => normNom(x.nom));
+  const fourn = FOURN_MTP.map((s, i) => ({ s, i })).filter(x => x.s.f === f.k && !nm.some(n => n && (normNom(x.s.nom).includes(n) || n.includes(normNom(x.s.nom)))));
   const row = ({ d, f: ff }, fait) => `<li><div><a href="#/devis/${d.id}"><b>${esc(d.numero)}</b></a> · ${esc(clientName(clientOf(d)))}<small>${esc(d.objet || "")}${ff[f.k].lignes.length ? ` — ${ff[f.k].lignes.map(l => `${num(l.qte)} ${esc(l.unite)} ${esc(l.libelle)}`).join(", ")}` : " — quantités : voir le devis"}</small><small>${fdate(d.date)} · ${eur(totals(d).ttc)} TTC${fait ? ` · commandé le ${fdate(d.commandeFam[f.k])}` : ""}</small></div>${fait ? btnI("defait", "Annuler", "", "ghost sm", d.id) : btnI("fait", "Commandé", "check", "sm", d.id)}</li>`;
   return `<div class="toolbar">${btn("retour", "Toutes les fournitures", "back", "ghost")}</div>
   <section class="card" style="--fc:${f.c}"><div class="ch"><h2><span class="fdot"></span> ${f.nom}</h2></div>
@@ -124,14 +130,17 @@ function familleDetail({ f, tous, reste }) {
     ${reste.length ? `<ul class="list cmdl">${reste.map(x => row(x, false)).join("")}</ul><div class="acts">${btn("cmd", "Préparer le bon de commande", "box", "primary")}</div>` : `<p class="mut">Tout est commandé.</p>`}
     ${faits.length ? `<details><summary>${faits.length} déjà commandé${faits.length > 1 ? "s" : ""}</summary><ul class="list cmdl">${faits.map(x => row(x, true)).join("")}</ul></details>` : ""}
   </section>
-  <section class="card"><div class="ch"><h2>Où l'acheter autour de Montpellier</h2></div>
+  <section class="card"><div class="ch"><h2>Mes fournisseurs · ${f.nom}</h2><a href="#/achats" class="lnk" data-act="mesF">Tous</a></div>
+    ${mes.length ? `<ul class="list fournl">${mes.map(x => { const tel = premierTel(x.tel); return `<li><div><b>${esc(x.nom)}</b><small>${esc(x.tel || "")}${x.email ? `${x.tel ? " · " : ""}${esc(x.email)}` : ""}</small><span class="flinks">${tel ? `<a href="tel:${esc(tel)}">Appeler</a>` : ""}${x.email ? `<a href="mailto:${esc(x.email)}">E-mail</a>` : ""}<a href="${carte(x.nom + " Montpellier")}" target="_blank" rel="noopener">Sur la carte</a></span></div>${reste.length ? btnI("cmdF", "Commander ici", "box", "sm", x.id) : ""}</li>`; }).join("")}</ul>` : `<p class="mut">Aucun de tes fournisseurs n'est classé en « ${f.nom} ». Tu peux le préciser dans Achats → Fournisseurs.</p>`}
+  </section>
+  <section class="card"><div class="ch"><h2>${mes.length ? "Autres fournisseurs" : "Où l'acheter"} autour de Montpellier</h2></div>
     ${fourn.length ? `<ul class="list fournl">${fourn.map(({ s, i }) => { const deja = db.fournisseurs.some(x => x.nom === s.nom); return `<li><div><b>${esc(s.nom)}</b> · ${esc(s.lieu)}<small>${esc(s.info)}</small><span class="flinks">${s.site ? `<a href="${s.site}" target="_blank" rel="noopener">Site</a>` : ""}<a href="${carte(s.nom + " " + s.lieu)}" target="_blank" rel="noopener">Sur la carte</a></span></div>${deja ? `<span class="badge vert">Dans mes fournisseurs</span>` : btnI("addF", "Ajouter", "plus", "sm", i)}</li>`; }).join("")}</ul>` : ""}
     <p><a class="btn" href="${carte(RECH_MTP[f.k])}" target="_blank" rel="noopener">${ICON.map} Voir tous les fournisseurs autour de Montpellier</a></p>
     <p class="hint">Liste repérée sur internet : appelle avant pour vérifier qu'ils vendent aux pros, leur remise et s'ils livrent sur chantier.</p>
   </section>`;
 }
 
-function creerCommande(sel) {
+function creerCommande(sel, fournId) {
   if (!sel || !sel.reste.length) return;
   const f = sel.f, lignes = [];
   for (const { d, f: ff } of sel.reste) {
@@ -140,7 +149,7 @@ function creerCommande(sel) {
     else lignes.push({ libelle: `${f.nom} pour ${d.numero} – ${clientName(clientOf(d))} : ${d.objet || ""}`, qte: 1, unite: "lot", pu: 0 });
   }
   const connus = FOURN_MTP.filter(s => s.f === f.k).map(s => s.nom);
-  const four = db.fournisseurs.find(x => connus.includes(x.nom)) || db.fournisseurs.find(x => (x.categorie || "") === f.nom);
+  const four = (fournId && byId("fournisseurs", fournId)) || mesFourn(f.k)[0] || db.fournisseurs.find(x => connus.includes(x.nom)) || db.fournisseurs.find(x => (x.categorie || "") === f.nom);
   const chs = [...new Set(sel.reste.map(x => x.d.chantierId).filter(Boolean))];
   for (const { d } of sel.reste) d.commandeFam = Object.assign({}, d.commandeFam, { [f.k]: today() });
   newCommande({ fournisseurId: four?.id || "", chantierId: chs.length === 1 ? chs[0] : "", lignes, notes: `${f.nom} – devis ${sel.reste.map(x => x.d.numero).join(", ")}` });

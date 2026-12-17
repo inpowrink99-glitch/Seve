@@ -591,7 +591,31 @@ const VIEWS = {
 // Lien « …/Seve/#import=… » : reprend des devis d'un autre outil. Les données sont dans le lien lui-même
 // (après le #, jamais envoyé au serveur). Un devis déjà présent (même numéro) n'est pas recréé :
 // sa pastille et son secteur sont mis à jour.
+// Lien « …/Seve/#fournisseurs=… » : reprend la liste des fournisseurs de l'entreprise (données dans le lien, jamais envoyées au serveur).
+async function lireLien(data) {
+  const bin = Uint8Array.from(atob(data.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
+}
+async function importFournisseurs(data) {
+  history.replaceState(null, "", location.pathname + "#/achats");
+  try {
+    const rows = await lireLien(data), norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+    let ajout = 0, maj = 0;
+    for (const [nom, email, tel, cat] of rows) {
+      const keys = String(cat || "").split(",").filter(k => FAM[k]);
+      const categorie = keys.length ? keys.map(k => FAM[k].nom).join(", ") : cat || "";
+      const ex = db.fournisseurs.find(x => norm(x.nom) === norm(nom));
+      if (ex) { ex.email = ex.email || email; ex.tel = ex.tel || tel; ex.familles = keys; ex.categorie = categorie; maj++; }
+      else { db.fournisseurs.push({ id: uid(), nom, email, tel, categorie, familles: keys, contact: "", adresse: "", notes: "" }); ajout++; }
+    }
+    db.started = true; achTab = "fournisseurs"; save();
+    setTimeout(() => toast(ajout ? `${ajout} fournisseurs ajoutés${maj ? `, ${maj} mis à jour` : ""}` : `Tes ${maj} fournisseurs sont à jour`), 300);
+  } catch (e) { setTimeout(() => toast("Ce lien de fournisseurs est incomplet ou abîmé."), 300); }
+  return true;
+}
 async function importParLien() {
+  const fr = location.hash.match(/^#fournisseurs=([A-Za-z0-9_-]+)$/);
+  if (fr) return importFournisseurs(fr[1]);
   const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
   if (!m) return false;
   history.replaceState(null, "", location.pathname + "#/suivi");
@@ -620,7 +644,7 @@ async function importParLien() {
 (async function start() {
   await loadDB();
   shell();
-  window.addEventListener("hashchange", async () => { if (/^#import=/.test(location.hash)) await importParLien(); render(); });
+  window.addEventListener("hashchange", async () => { if (/^#(import|fournisseurs)=/.test(location.hash)) await importParLien(); render(); });
   const importe = await importParLien();
   const vide = !db.started && !db.clients.length && !db.catalogue.length;
   // Lien « …/Seve/?demo » : ouvre directement l'appli avec les exemples, seulement si elle est vide (jamais sur vos données).
