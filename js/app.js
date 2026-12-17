@@ -5,6 +5,7 @@
 const NAV = [
   ["dashboard", "Tableau de bord", "home"],
   ["planning", "Planning", "cal"],
+  ["charge", "Plan de charge", "chart"],
   ["terrain", "Mode terrain", "phone"],
   ["clients", "Clients", "users"],
   ["chantiers", "Chantiers", "site"],
@@ -584,7 +585,7 @@ const VIEWS = {
   clients: viewClients, client: viewClient, chantiers: viewChantiers, chantier: viewChantier,
   devis: viewDevisList, devisEdit: viewDevisEdit, factures: viewFactures, facture: viewFacture, attestations: viewAttestations,
   contrats: viewContrats, catalogue: viewCatalogue, equipe: viewEquipe, reglages: viewReglages,
-  commander: viewCommander, previsionnel: viewPrevisionnel, achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
+  commander: viewCommander, charge: viewCharge, previsionnel: viewPrevisionnel, achats: viewAchats, commande: viewCommande, materiel: viewMateriel, heures: viewHeures, stats: viewStats,
   temps: viewTemps, registres: viewRegistres, suivi: viewSuivi
 };
 
