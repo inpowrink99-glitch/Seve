@@ -75,9 +75,9 @@ function fournituresDevis(d) {
 const btnI = (act, label, icon, cls, id) => `<button class="btn ${cls}" data-act="${act}" data-id="${esc(String(id))}">${icon ? ICON[icon] : ""}<span>${esc(label)}</span></button>`;
 const chipsG = (opts, cur, act) => `<div class="chips" role="tablist">${opts.map(([k, l]) => `<button role="tab" aria-selected="${k === cur}" class="chip ${k === cur ? "on" : ""}" data-act="${act}" data-id="${k}">${esc(l)}</button>`).join("")}</div>`;
 let cmdQui = "signes", cmdPeriode = "3", cmdFam = "";
-function devisACommander() {
-  const depuis = cmdPeriode === "tout" ? "" : addDays(today(), -31 * +cmdPeriode);
-  return db.devis.filter(d => (cmdQui === "signes" ? d.statut === "accepte" : d.statut === "accepte" || pastilleOf(d) === "Va signer") && d.date >= depuis)
+function devisACommander(qui = cmdQui, periode = cmdPeriode) {
+  const depuis = periode === "tout" ? "" : addDays(today(), -31 * +periode);
+  return db.devis.filter(d => (qui === "signes" ? d.statut === "accepte" : d.statut === "accepte" || pastilleOf(d) === "Va signer") && d.date >= depuis)
     .map(d => ({ d, f: fournituresDevis(d) })).filter(x => Object.keys(x.f).length);
 }
 const dejaCommande = (d, k) => d.commandeFam && d.commandeFam[k];

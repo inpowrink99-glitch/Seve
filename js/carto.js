@@ -525,7 +525,7 @@ function meteoIcon(code) {
 }
 function meteo() {
   if (!meteoMem) { try { meteoMem = JSON.parse(localStorage.getItem("seve-meteo") || "null"); } catch { meteoMem = null; } }
-  const fresh = meteoMem && Date.now() - meteoMem.at < 3 * 3600e3;
+  const fresh = meteoMem && meteoMem.v === 2 && Date.now() - meteoMem.at < 3 * 3600e3;
   if (!fresh && !meteoLoading && navigator.onLine) loadMeteo();
   return meteoMem?.days || null;
 }
@@ -533,13 +533,13 @@ async function loadMeteo() {
   meteoLoading = true;
   try {
     const base = db.settings.adresse || db.settings.ville ? await geoOf(db.settings) : null;
-    const g = base || db.chantiers.map(s => s.geo).find(Boolean);
+    const g = base || db.chantiers.map(s => s.geo).find(Boolean) || { lat: 43.6109, lon: 3.8772 }; // Montpellier par défaut
     if (!g) return;
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&daily=weather_code,precipitation_sum,precipitation_probability_max,temperature_2m_max,wind_speed_10m_max&timezone=Europe%2FParis&forecast_days=10`;
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&daily=weather_code,precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,wind_speed_10m_max&timezone=Europe%2FParis&forecast_days=10`;
     const j = await (await fetch(u)).json();
     const days = {};
-    j.daily.time.forEach((d, i) => days[d] = { code: j.daily.weather_code[i], mm: j.daily.precipitation_sum[i] || 0, prob: j.daily.precipitation_probability_max[i] || 0, tmax: j.daily.temperature_2m_max[i], vent: j.daily.wind_speed_10m_max[i] });
-    meteoMem = { at: Date.now(), days }; localStorage.setItem("seve-meteo", JSON.stringify(meteoMem));
+    j.daily.time.forEach((d, i) => days[d] = { code: j.daily.weather_code[i], mm: j.daily.precipitation_sum[i] || 0, prob: j.daily.precipitation_probability_max[i] || 0, tmax: j.daily.temperature_2m_max[i], tmin: j.daily.temperature_2m_min[i], vent: j.daily.wind_speed_10m_max[i] });
+    meteoMem = { v: 2, at: Date.now(), days }; localStorage.setItem("seve-meteo", JSON.stringify(meteoMem));
     if (route().name === "planning" || route().name === "dashboard") render();
   } catch { /* hors connexion : pas de météo */ } finally { meteoLoading = false; }
 }

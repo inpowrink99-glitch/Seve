@@ -117,6 +117,7 @@ function viewDashboard(root) {
 
   root.innerHTML = head(hello, fdateLong(t).replace(/^./, c => c.toUpperCase()), btn("newDevis", "Nouveau devis", "plus", "primary")) + `
   ${hasDemo() ? `<div class="banner warn">${ICON.info || ""}<div><b>Vous voyez des données d'exemple.</b><br>Quand vous êtes prêt, effacez-les : ce que vous avez créé ou importé vous-même est conservé.</div><div class="acts">${btn("noDemo", "Effacer les exemples", "trash")}</div></div>` : ""}
+  ${accueilHaut()}
   <section class="kpis">
     ${kpi("Facturé ce mois (HT)", eur(caMois), `${eur(caAn)} depuis janvier`)}
     ${kpi("Reste à encaisser", eur(aEncaisser), retard.length ? `<span class="neg">${retard.length} facture${retard.length > 1 ? "s" : ""} en retard</span>` : "Aucun retard", "#/factures")}
@@ -132,7 +133,7 @@ function viewDashboard(root) {
       <div class="ch"><h2>À faire</h2></div>
       <ul class="list todo">
         ${retard.map(f => `<li><div><b>Relancer ${esc(clientName(clientOf(f)))}</b><small>Facture ${esc(f.numero)} · échue le ${fdate(f.echeance)} · ${eur(resteDu(f))}</small></div><button class="btn sm" data-act="relance" data-id="${f.id}">${ICON.mail}<span>Relancer</span></button></li>`).join("")}
-        ${aRelancer.map(d => `<li><div><b>Relancer le devis ${esc(d.numero)}</b><small>${esc(clientName(clientOf(d)))} · envoyé le ${fdate(d.date)} · ${eur(totals(d).ttc)} TTC</small></div><a class="btn sm" href="#/devis/${d.id}">Ouvrir</a></li>`).join("")}
+        ${[].map(d => `<li><div><b>Relancer le devis ${esc(d.numero)}</b><small>${esc(clientName(clientOf(d)))} · envoyé le ${fdate(d.date)} · ${eur(totals(d).ttc)} TTC</small></div><a class="btn sm" href="#/devis/${d.id}">Ouvrir</a></li>`).join("")}
         ${contratsAFacturer.map(c => `<li><div><b>Facturer le contrat ${esc(c.libelle)}</b><small>${esc(clientName(clientOf(c)))} · ${MOIS[+t.slice(5, 7) - 1]} · ${eur(c.montantHT)} HT</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>`).join("")}
         ${aRecevoir.map(c => `<li><div><b>Livraison attendue : commande ${esc(c.numero)}</b><small>${esc(byId("fournisseurs", c.fournisseurId)?.nom || "")} · ${fdate(c.livraison)}${chantierOf(c) ? " · " + esc(chantierOf(c).nom) : ""}</small></div><a class="btn sm" href="#/commande/${c.id}">Ouvrir</a></li>`).join("")}
         ${alMat.map(a => `<li><div><b>${esc(a.m.nom)}</b><small>${esc(a.txt)}</small></div><a class="btn sm" href="#/materiel">Matériel</a></li>`).join("")}
@@ -140,7 +141,7 @@ function viewDashboard(root) {
         ${revs.length ? `<li><div><b>Révision annuelle des prix</b><small>${revs.length} contrat(s) à réviser</small></div><a class="btn sm" href="#/contrats">Contrats</a></li>` : ""}
         ${garAl.map(g => `<li><div><b>Vérifier la reprise des végétaux</b><small>${esc(byId("chantiers", g.chantierId)?.nom || "")} · ${esc(g.libelle.split(" (")[0])} · garantie jusqu'au ${fdate(g.fin)}</small></div><a class="btn sm" href="#/registres" data-reg="garanties">Garanties</a></li>`).join("")}
         ${absAjd.length ? `<li><div><b>Absents aujourd'hui</b><small>${absAjd.map(a => `${esc(byId("employes", a.employeId)?.nom || "")} (${esc(a.motif)})`).join(", ")}</small></div><a class="btn sm" href="#/heures">Heures</a></li>` : ""}
-        ${!retard.length && !aRelancer.length && !contratsAFacturer.length && !aRecevoir.length && !alMat.length && !absAjd.length && !chatel.length && !revs.length && !garAl.length ? `<li class="mut">Tout est à jour.</li>` : ""}
+        ${!retard.length && !contratsAFacturer.length && !aRecevoir.length && !alMat.length && !absAjd.length && !chatel.length && !revs.length && !garAl.length ? `<li class="mut">Tout est à jour.</li>` : ""}
       </ul>
     </section>
   </div>
@@ -151,6 +152,7 @@ function viewDashboard(root) {
     ${caChart()}
   </section>`;
   on(root, {
+    ...accueilActions,
     noDemo: () => askRemoveDemo(),
     newDevis: () => newDevis(),
     relance: id => relanceFacture(byId("factures", id)),
