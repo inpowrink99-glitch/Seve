@@ -174,8 +174,7 @@ function suggestions() {
   const S = [], libs = AS.lignes.map(l => norm2(l.c.libelle));
   const surf = AS.lignes.filter(l => l.c.unite === "m²" && SURFACIQUES.test(norm2(l.c.libelle)) && !/bois|composite|plots|lambourdes/.test(norm2(l.c.libelle)) && l.qte).reduce((s, l) => s + l.qte, 0);
   if (surf && !libs.some(l => /decaissement/.test(l))) { const o = ouvrage("Décaissement"); if (o) S.push({ texte: `Faut-il décaisser avant ? Je compte 15 cm sur ${num(surf)} m², soit <b>${num(round2(surf * 0.15))} m³</b> de terre à enlever.`, ligne: { ...o, qte: round2(surf * 0.15) } }); }
-  const gros = AS.lignes.some(l => ["Création", "Maçonnerie", "Plantation", "Clôture", "Arrosage"].includes(l.c.categorie));
-  if (gros && !libs.some(l => /deplacement/.test(l))) { const o = ouvrage("Déplacement et installation"); if (o) S.push({ texte: `J'ajoute le déplacement et l'installation de chantier (${eur(o.c.pu)} HT) ?`, ligne: { ...o, qte: 1 } }); }
+
   return S;
 }
 function asEtape() {
@@ -199,7 +198,7 @@ function asEtape() {
 }
 function asTotaux() {
   let ht = 0, tva = 0, h = 0, achats = 0;
-  for (const l of AS.lignes) { const x = (+l.qte || 0) * l.c.pu; ht += x; tva += x * (+l.c.tva || 0) / 100; h += (+l.qte || 0) * (+l.c.temps || 0); achats += (+l.qte || 0) * (+l.c.pa || 0); }
+  for (const l of [...AS.lignes, ...(AS.lignes.some(l => +l.qte > 0) ? fraisPour(AS.lignes.filter(l => +l.qte > 0)) : [])]) { const x = (+l.qte || 0) * l.c.pu; ht += x; tva += x * (+l.c.tva || 0) / 100; h += (+l.qte || 0) * (+l.c.temps || 0); achats += (+l.qte || 0) * (+l.c.pa || 0); }
   return { ht: round2(ht), ttc: round2(ht + tva), h, marge: round2(ht - achats - h * coutHoraireMoyen()) };
 }
 function asEntree(txt) {
@@ -304,6 +303,7 @@ function viewAssistant(root) {
   ${AS.lignes.length ? `<section class="card flush"><div class="ch pad"><h2>Estimation</h2><b>${eur(t.ttc)} TTC</b></div>
     <div class="scroll"><table class="t aest"><thead><tr><th>Ouvrage</th><th class="r">Qté</th><th class="r hide-s">PU HT</th><th class="r">Total HT</th><th></th></tr></thead><tbody>
     ${AS.lignes.map((l, i) => `<tr><td>${esc(courtLib(l.c))}<small>${esc(l.c.unite)} · ${eur(l.c.pu)} HT${l.base ? " · prix indicatif" : ""}</small></td><td class="r"><input type="number" step="any" data-aq="${i}" value="${l.qte ?? ""}" placeholder="?" aria-label="Quantité"></td><td class="r hide-s">${eur(l.c.pu)}</td><td class="r">${eur((+l.qte || 0) * l.c.pu)}</td><td><button class="ib sm" data-act="asDel" data-id="${i}" aria-label="Retirer">${ICON.trash}</button></td></tr>`).join("")}
+    ${AS.lignes.some(l => +l.qte > 0) ? fraisPour(AS.lignes.filter(l => +l.qte > 0)).map(f => `<tr class="asfr"><td>${esc(f.c.libelle)}<small>${num(f.qte)} jour${f.qte > 1 ? "s" : ""} de chantier · ajouté d'office</small></td><td class="r">${num(f.qte)}</td><td class="r hide-s">${eur(f.c.pu)}</td><td class="r">${eur(f.qte * f.c.pu)}</td><td></td></tr>`).join("") : ""}
     </tbody><tfoot><tr><td colspan="2" class="r">Total HT</td><td class="hide-s"></td><td class="r"><b>${eur(t.ht)}</b></td><td></td></tr><tr><td colspan="2" class="r">Total TTC</td><td class="hide-s"></td><td class="r"><b>${eur(t.ttc)}</b></td><td></td></tr></tfoot></table></div>
     <div class="pad"><p class="mut sm">Environ <b>${num(t.h, 1)} h</b> de travail · marge estimée <b>${eur(t.marge)}</b>${AS.lignes.some(l => l.base) ? " · les « prix indicatifs » ne sont pas encore dans tes Ouvrages et prix : ils y seront ajoutés à la création du devis, ajuste-les ensuite." : ""}</p>
     <details><summary>Description pour le devis</summary><pre class="adesc">${esc(asObjet())}\n\n${esc(asDescription())}</pre></details>

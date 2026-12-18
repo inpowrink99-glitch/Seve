@@ -414,5 +414,6 @@ async function dicterDevis(doc) {
   if (!r?.length) return;
   let n = 0;
   for (const x of r) { const c = byId("catalogue", x.cat); if (c && x.qte) { doc.lignes.push(lineFromCat(c, x.qte)); n++; } }
+  if (n) ajouterFrais(doc);
   toast(`${n} ligne(s) ajoutée(s)`); rerender();
 }

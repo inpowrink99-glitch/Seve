@@ -69,8 +69,8 @@ function trEtat(f) {
 function trLignes(f, s, v, o) {
   const out = [];
   const L = f.lignes(s, v, o).filter(Boolean);
-  if (!f.annuel) L.push(["Déplacement et installation", 1]);
   for (const [p, q] of L) { const r = ouvrage(p); if (r && q > 0) out.push({ ...r, qte: round2(q) }); }
+  if (!f.annuel) for (const x of fraisPour(out)) out.push({ c: x.c, qte: x.qte });
   return out;
 }
 function trPrix(f, s, v, o) {

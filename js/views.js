@@ -210,6 +210,7 @@ async function newDevis(clientId, chantierId, init = {}) {
   if (!chantierId) chantierId = db.chantiers.find(s => s.clientId === clientId && s.statut !== "termine")?.id || "";
   const t = today();
   const d = Object.assign({ id: uid(), numero: nextNumber("devis", t), clientId, chantierId, date: t, validite: addDays(t, +db.settings.validiteDevis || 30), objet: "", statut: "brouillon", lignes: [], remise: 0, acompte: +db.settings.acompteDefaut || 30, notes: "", factureIds: [] }, init);
+  ajouterFrais(d);
   db.devis.push(d); save(); go("devis/" + d.id);
 }
 let dvFilter = "tous", dvPastille = "", dvSecteur = "", dvQ = "";
@@ -758,7 +759,7 @@ const SETTINGS_FIELDS = [
   { k: "tvaDefaut", label: "TVA par défaut (%)", type: "number" },
   { k: "prefixDevis", label: "Préfixe des devis" }, { k: "prefixFacture", label: "Préfixe des factures" },
   { k: "validiteDevis", label: "Validité des devis (jours)", type: "number" }, { k: "delaiPaiement", label: "Délai de paiement (jours)", type: "number" },
-  { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "objEntretien", label: "Objectif de devis d'entretien signés (%)", type: "number", help: "Affiché dans le suivi commercial." }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" }, { k: "margeFournitures", label: "Marge sur les fournitures (%)", type: "number", help: "Ex. 30 : 100 € de fournitures achetées sont revendus 130 €. Sert au prix conseillé dans « Ouvrages et prix »." },
+  { k: "tauxHoraire", label: "Taux horaire main-d'œuvre (€ HT)", type: "number", help: "Prix de vente d'une heure de travail en aménagement et entretien." }, { k: "tauxElagage", label: "Taux horaire élagage (€ HT)", type: "number", help: "Élagage, abattage, démontage, rognage." }, { k: "prixDeplacement", label: "Déplacement par jour de chantier (€ HT)", type: "number" }, { k: "prixCarburant", label: "Carburant par jour de chantier (€ HT)", type: "number", help: "Déplacement et carburant sont ajoutés d'office à chaque devis : un de chaque par tranche de 8 h de travail." }, { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "objEntretien", label: "Objectif de devis d'entretien signés (%)", type: "number", help: "Affiché dans le suivi commercial." }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" }, { k: "margeFournitures", label: "Marge sur les fournitures (%)", type: "number", help: "Ex. 30 : 100 € de fournitures achetées sont revendus 130 €. Sert au prix conseillé dans « Ouvrages et prix »." },
   { k: "mentionsDevis", label: "Conditions imprimées sur les devis", type: "textarea" },
   { k: "mentionsFacture", label: "Mentions imprimées sur les factures", type: "textarea" }
 ];

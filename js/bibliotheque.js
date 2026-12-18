@@ -204,7 +204,7 @@ const BIBLIO_BRUTE = [
 // Part de fournitures dans le prix, par catégorie (pour estimer le prix d'achat).
 const PART_BIBLIO = { Entretien: 0.03, Taille: 0.02, "Évacuation": 0.35, "Création": 0.4, Plantation: 0.5, "Maçonnerie": 0.45, Arrosage: 0.45, "Clôture": 0.5, Divers: 0.3, Terrassement: 0.2, "Démolition": 0.1, Drainage: 0.45, Bois: 0.5, "Éclairage": 0.5 };
 const BIBLIO = BIBLIO_BRUTE.map(([categorie, libelle, unite, pu, temps, sap, re]) => ({ categorie, libelle, unite, pu, tva: 20, temps, sap, re, pa: round2(pu * (PART_BIBLIO[categorie] ?? 0.3)) }));
-const ouvrageBiblio = b => ({ id: "", categorie: b.categorie, libelle: b.libelle, unite: b.unite, pu: b.pu, pa: b.pa, tva: b.tva, temps: b.temps, sap: b.sap });
+const ouvrageBiblio = b => ({ id: "", categorie: b.categorie, libelle: b.libelle, unite: b.unite, pu: puBiblio(b), pa: b.pa, tva: b.tva, temps: b.temps, sap: b.sap });
 
 // Ajoute à « Ouvrages et prix » les ouvrages de la bibliothèque qui n'y sont pas encore. Rend le nombre ajouté.
 function completerCatalogue() {
