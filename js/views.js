@@ -701,12 +701,13 @@ function viewCatalogue(root) {
       return items.length ? `<section class="card flush"><h2 class="cath">${esc(cat)}</h2><table class="t hover"><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Prix HT</th><th class="r hide-s">Achat</th><th class="r hide-s">Temps / unité</th><th class="hide-s">SAP</th></tr></thead><tbody>${items.map(c => `<tr data-act="edit" data-id="${c.id}" class="click"><td>${esc(c.libelle)}</td><td>${esc(c.unite)}</td><td class="r">${eur(c.pu)}</td><td class="r hide-s">${c.pa ? eur(c.pa) : "—"}</td><td class="r hide-s">${c.temps ? num(c.temps * 60, 1) + " min" : "—"}</td><td class="hide-s">${c.sap ? "Oui" : ""}</td></tr>`).join("")}</tbody></table></section>` : "";
     }).join("") || empty("Aucun ouvrage.");
   };
-  root.innerHTML = head("Ouvrages et prix", `${db.catalogue.length} ouvrages · vos prix de référence pour les devis`, btn("biblio", "Bibliothèque de prix", "book") + btn("hausse", "Revaloriser les prix", "euro") + btn("new", "Nouvel ouvrage", "plus", "primary")) +
+  root.innerHTML = head("Ouvrages et prix", `${db.catalogue.length} ouvrages · vos prix de référence pour les devis`, btn("verif", "Vérifier mes prix", "check") + btn("biblio", "Bibliothèque de prix", "book") + btn("hausse", "Revaloriser les prix", "euro") + btn("new", "Nouvel ouvrage", "plus", "primary")) +
     `<div class="toolbar"><label class="search">${ICON.search}<input type="search" placeholder="Rechercher un ouvrage…" aria-label="Rechercher"></label></div><div class="res"></div>`;
   $("input", root).addEventListener("input", e => { q = e.target.value; draw(); });
   on(root, {
     new: () => editOuvrage(),
     edit: id => editOuvrage(byId("catalogue", id)),
+    verif: () => verifierPrix(),
     biblio: async () => {
       const deja = new Set(db.catalogue.map(c => norm2(c.libelle))), manque = BIBLIO.filter(b => !deja.has(norm2(b.libelle))).length;
       if (!manque) return toast("Tu as déjà toute la bibliothèque Sève");
@@ -757,13 +758,29 @@ const SETTINGS_FIELDS = [
   { k: "tvaDefaut", label: "TVA par défaut (%)", type: "number" },
   { k: "prefixDevis", label: "Préfixe des devis" }, { k: "prefixFacture", label: "Préfixe des factures" },
   { k: "validiteDevis", label: "Validité des devis (jours)", type: "number" }, { k: "delaiPaiement", label: "Délai de paiement (jours)", type: "number" },
-  { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "objEntretien", label: "Objectif de devis d'entretien signés (%)", type: "number", help: "Affiché dans le suivi commercial." }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" },
+  { k: "acompteDefaut", label: "Acompte par défaut (%)", type: "number" }, { k: "objEntretien", label: "Objectif de devis d'entretien signés (%)", type: "number", help: "Affiché dans le suivi commercial." }, { k: "pluieSeuil", label: "Alerte pluie à partir de (mm par jour)", type: "number", help: "Au-delà, le planning propose de reporter les chantiers." }, { k: "tauxHoraire", label: "Taux horaire de vente (€ HT)", type: "number" }, { k: "margeFournitures", label: "Marge sur les fournitures (%)", type: "number", help: "Ex. 30 : 100 € de fournitures achetées sont revendus 130 €. Sert au prix conseillé dans « Ouvrages et prix »." },
   { k: "mentionsDevis", label: "Conditions imprimées sur les devis", type: "textarea" },
   { k: "mentionsFacture", label: "Mentions imprimées sur les factures", type: "textarea" }
 ];
+// Logo réduit (600 px de large au plus) et gardé sur l'appareil ; PNG pour garder la transparence.
+function reduireLogo(file) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 600 / img.width, 300 / img.height), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL(/png|svg|gif|webp/.test(file.type) ? "image/png" : "image/jpeg", 0.9));
+    };
+    img.onerror = ko; img.src = url;
+  });
+}
 function viewReglages(root) {
   root.innerHTML = head("Réglages", "Ces informations apparaissent sur vos devis et factures", btn("saveS", "Enregistrer", "check", "primary")) + `
   <section class="card"><h2>Votre entreprise</h2><form class="grid2 sform" onsubmit="return false">${SETTINGS_FIELDS.map(f => fieldHTML(f, db.settings[f.k])).join("")}</form></section>
+  <section class="card"><h2>Logo de l'entreprise</h2><div class="logobox">${db.settings.logo ? `<img src="${db.settings.logo}" alt="Logo actuel">` : `<span class="mut">Aucun logo</span>`}</div>
+    <p class="mut sm">Il apparaît sur tes devis, tes factures et le catalogue de tarifs. Une image PNG ou JPG, idéalement sur fond blanc ou transparent.</p>
+    <div class="acts">${btn("logo", db.settings.logo ? "Changer le logo" : "Ajouter mon logo", "cam")}${db.settings.logo ? btn("noLogo", "Retirer", "trash", "ghost") : ""}</div></section>
   <section class="card"><h2>Sauvegarde</h2><p class="mut">Vos données sont enregistrées sur cet appareil. Téléchargez une sauvegarde régulièrement, et pour passer d'un appareil à l'autre.${db.settings.derniereSauvegarde ? ` Dernière sauvegarde : ${fdate(db.settings.derniereSauvegarde)}.` : ""}</p>
     <div class="acts">${btn("export", "Télécharger une sauvegarde", "down")}${btn("import", "Restaurer une sauvegarde", "up")}</div></section>
   <section class="card"><h2>Installer l'application <small class="mut">· version ${APP_VERSION} · © 2026 Sève, tous droits réservés</small></h2><p class="mut">Sur téléphone : ouvrez cette page dans Chrome (Android) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Sur ordinateur : icône d'installation dans la barre d'adresse de Chrome ou Edge.</p></section>
@@ -775,6 +792,15 @@ function viewReglages(root) {
       toast("Réglages enregistrés"); rerender();
     },
     export: () => { sauvegarder(); toast("Sauvegarde téléchargée"); rerender(); },
+    logo: () => {
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        try { db.settings.logo = await reduireLogo(f); save(); toast("Logo enregistré"); rerender(); } catch { toast("Image illisible"); }
+      };
+      inp.click();
+    },
+    noLogo: () => { delete db.settings.logo; save(); rerender(); },
     import: () => {
       const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/json,.json";
       inp.onchange = async () => {
@@ -796,7 +822,7 @@ function viewReglages(root) {
 /* ======================= Impression des documents ======================= */
 function companyBlock() {
   const s = db.settings;
-  return `<div class="pco"><b>${esc(s.societe)}</b><br>${esc(s.adresse)}<br>${esc(s.cp)} ${esc(s.ville)}<br>${esc(s.tel)}${s.email ? "<br>" + esc(s.email) : ""}</div>`;
+  return `<div class="pco">${s.logo ? `<img class="plogo" src="${s.logo}" alt="">` : ""}<b>${esc(s.societe)}</b><br>${esc(s.adresse)}<br>${esc(s.cp)} ${esc(s.ville)}<br>${esc(s.tel)}${s.email ? "<br>" + esc(s.email) : ""}</div>`;
 }
 function legalFooter() {
   const s = db.settings;

@@ -617,6 +617,10 @@ async function importFournisseurs(data) {
   return true;
 }
 async function importParLien() {
+  const pa = location.hash.match(/^#parc=([A-Za-z0-9_-]+)$/);
+  if (pa) return importParc(pa[1]);
+  const px = location.hash.match(/^#prix=([A-Za-z0-9_-]+)$/);
+  if (px) return importPrix(px[1]);
   const fr = location.hash.match(/^#fournisseurs=([A-Za-z0-9_-]+)$/);
   if (fr) return importFournisseurs(fr[1]);
   const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
@@ -648,7 +652,7 @@ async function importParLien() {
   await loadDB();
   try { navigator.storage?.persist?.(); } catch { /* navigateur sans cette option */ }
   shell();
-  window.addEventListener("hashchange", async () => { if (/^#(import|fournisseurs)=/.test(location.hash)) await importParLien(); render(); });
+  window.addEventListener("hashchange", async () => { if (/^#(import|fournisseurs|prix|parc)=/.test(location.hash)) await importParLien(); render(); });
   const importe = await importParLien();
   const vide = !db.started && !db.clients.length && !db.catalogue.length;
   // Lien « …/Seve/?demo » : ouvre directement l'appli avec les exemples, seulement si elle est vide (jamais sur vos données).

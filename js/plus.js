@@ -36,12 +36,14 @@ async function editMateriel(m) {
   if (m) Object.assign(m, r); else db.materiel.push(Object.assign({ id: uid(), entretiens: [] }, r));
   rerender();
 }
+let pkOuvert = null;
 function viewMateriel(root) {
   const al = alertesMateriel();
   const cout = db.materiel.reduce((s, m) => s + (m.entretiens || []).filter(e => e.date.startsWith(today().slice(0, 4))).reduce((t, e) => t + (+e.cout || 0), 0), 0);
   root.innerHTML = head("Matériel", `${db.materiel.length} machine(s) et véhicule(s) · ${eur(cout)} d'entretien cette année`, btn("new", "Nouveau matériel", "plus", "primary")) +
     (al.length ? `<div class="banner warn">${ICON.tool}<div><b>${al.length} point(s) à surveiller</b><br>${al.map(a => `${esc(a.m.nom)} : ${esc(a.txt)}`).join("<br>")}</div></div>` : "") +
-    (db.materiel.length ? `<div class="gridc">${db.materiel.map(m => {
+    (db.materiel.some(m => m.modele) ? `<h2 class="sech">Mon parc</h2>${[...new Set(db.materiel.filter(m => m.modele).map(m => m.equipeId || ""))].map(eid => `<h3 class="pkeq">${esc(byId("equipes", eid)?.nom || "Au dépôt")}</h3><div class="pkgrid">${db.materiel.filter(m => m.modele && (m.equipeId || "") === eid).map(carteMachine).join("")}</div>`).join("")}` : "") +
+    (db.materiel.some(m => !m.modele) ? `<div class="gridc">${db.materiel.filter(m => !m.modele).map(m => {
       const e = echeances(m);
       return `<article class="card mat"><div class="ch"><h2>${esc(m.nom)}</h2>${badge(m.etat || "ok")}</div>
         <p class="mut sm">${esc([m.categorie, m.marque, m.numero].filter(Boolean).join(" · "))}</p>
@@ -51,8 +53,16 @@ function viewMateriel(root) {
         ${(m.entretiens || []).length ? `<details class="tbl"><summary>${m.entretiens.length} entretien(s) · ${eur(m.entretiens.reduce((s, x) => s + (+x.cout || 0), 0))}</summary><table class="t"><tbody>${m.entretiens.slice().sort((a, b) => b.date.localeCompare(a.date)).map(x => `<tr><td>${fdate(x.date)}</td><td>${esc(x.libelle)}</td><td class="r">${eur(x.cout)}</td></tr>`).join("")}</tbody></table></details>` : ""}
         <div class="acts">${btn("ent", "Noter un entretien", "tool", "sm").replace('data-act="ent"', `data-act="ent" data-id="${m.id}"`)}${btn("edit", "Modifier", "gear", "sm ghost").replace('data-act="edit"', `data-act="edit" data-id="${m.id}"`)}</div>
       </article>`;
-    }).join("")}</div>` : empty("Ajoutez vos tondeuses, débroussailleuses, véhicules et remorques pour ne plus oublier les entretiens et les contrôles.", btn("new", "Ajouter du matériel", "plus", "primary")));
+    }).join("")}</div>` : db.materiel.length ? "" : empty("Ajoutez vos tondeuses, débroussailleuses, véhicules et remorques pour ne plus oublier les entretiens et les contrôles.", btn("new", "Ajouter du matériel", "plus", "primary")));
+  if (pkOuvert) root.querySelector(`[data-flip="${pkOuvert}"]`)?.classList.add("on");
+  root.addEventListener("click", e => {
+    const k = e.target.closest(".pk"); if (!k || e.target.closest("button,a,input")) return;
+    k.classList.toggle("on"); pkOuvert = k.classList.contains("on") ? k.dataset.flip : null;
+  });
+  root.addEventListener("keydown", e => { const k = e.target.closest?.(".pk"); if (k && (e.key === "Enter" || e.key === " ") && e.target === k) { e.preventDefault(); k.click(); } });
   on(root, {
+    pChange: id => { const [mid, k] = id.split("|"), m = byId("materiel", mid); m.pieces = m.pieces || {}; m.pieces[k] = +m.compteur || 0; m.entretiens = m.entretiens || []; m.entretiens.push({ id: uid(), date: today(), libelle: (USURE[typeDe(m)] || []).find(p => p[0] === k)?.[1] + " changé(e)", cout: 0 }); toast("Noté"); rerender(); },
+    mHeures: async id => { const m = byId("materiel", id); const r = await formModal("Heures – " + m.nom, [{ k: "compteur", label: "Compteur d'heures actuel", type: "number", def: m.compteur, req: true, help: "Sur le compteur de la machine, ou une estimation (ex. 8 h par semaine en saison)." }]); if (r) { if (m.compteur === "" || m.compteur == null) { m.pieces = m.pieces || {}; for (const p of USURE[typeDe(m)] || []) if (m.pieces[p[0]] == null) m.pieces[p[0]] = +r.compteur; } m.compteur = r.compteur; rerender(); } },
     new: () => editMateriel(),
     edit: id => editMateriel(byId("materiel", id)),
     ent: async id => {

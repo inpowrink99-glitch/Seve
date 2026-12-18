@@ -132,18 +132,31 @@ function viewTarifs(root) {
   });
 }
 
-// Catalogue papier : chaque formule, ses variantes et ses trois tailles, en TTC.
+// Catalogue papier : en-tête au logo, une fiche colorée par formule, ses variantes et ses trois tailles, en TTC.
 function catalogueTarifsHTML() {
-  const s = db.settings;
+  const s = db.settings, an = today().slice(0, 4);
+  const adr = [s.adresse, [s.cp, s.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const contact = [s.tel, s.email, s.site].filter(Boolean).map(esc).join(" · ");
+  const fiche = f => {
+    const o = Object.fromEntries(f.opts.map(([k, , d]) => [k, d]));
+    const mini = Math.min(...f.vars.map(([v]) => trPrix(f, f.tailles[0], v, o).ttc));
+    return `<section class="tf" style="--c:${f.c || "#2f7d4a"}">
+      <div class="tfh"><h2>${esc(f.nom)}</h2><span class="tfp">dès ${e0t(mini)}${f.annuel ? " / an" : ""}</span></div>
+      <p class="tfd">${esc(f.desc)}</p>
+      <table class="tft"><thead><tr><th></th>${f.tailles.map(n => `<th>${num(n)} ${esc(uDe(f, n))}</th>`).join("")}</tr></thead><tbody>
+      ${f.vars.map(([v, lab]) => `<tr><td>${esc(f.vars.length > 1 ? lab : "Prix TTC")}</td>${f.tailles.map(n => { const p = trPrix(f, n, v, o); return `<td><b>${e0t(p.ttc)}</b>${p.sap ? `<small>soit ${e0t(p.ttc - p.sap)} après crédit d'impôt</small>` : ""}</td>`; }).join("")}</tr>`).join("")}
+      </tbody></table></section>`;
+  };
   return `<article class="pdoc ptar">
-    <div class="phd"><div class="pco"><b>${esc(s.societe || "")}</b><br>${esc([s.adresse, [s.cp, s.ville].filter(Boolean).join(" ")].filter(Boolean).join(", "))}<br>${esc([s.tel, s.email].filter(Boolean).join(" · "))}</div></div>
-    <h1>Nos tarifs ${today().slice(0, 4)}</h1>
-    <p class="pmeta">Ordres de prix TTC, fourniture et pose comprises, déplacement inclus. Chaque jardin est différent : un devis gratuit et précis vous est remis après visite.</p>
-    ${FORMULES.map(f => `<h2 class="ptarh">${esc(f.nom)}</h2><p class="pnotes">${esc(f.desc)}${f.annuel ? " · prix par an" : ""}</p>
-      <table class="pt"><thead><tr><th></th>${f.tailles.map(n => `<th class="r">${num(n)} ${esc(uDe(f, n))}</th>`).join("")}</tr></thead><tbody>
-      ${f.vars.map(([v, lab]) => { const o = Object.fromEntries(f.opts.map(([k, , d]) => [k, d])); return `<tr><td>${esc(lab)}</td>${f.tailles.map(n => { const p = trPrix(f, n, v, o); return `<td class="r">${e0t(p.ttc)}${p.sap ? `<br><small>${e0t(p.ttc - p.sap)} après crédit d'impôt</small>` : ""}</td>`; }).join("")}</tr>`; }).join("")}
-      </tbody></table>`).join("")}
-    <p class="pment">Prix indicatifs TTC (TVA 20 %), hors contraintes d'accès particulières, valables pour l'année ${today().slice(0, 4)}.${s.sapActif ? " Entretien de jardin : 50 % de crédit d'impôt pour les particuliers (services à la personne)." : ""}</p>
+    <header class="tcov">
+      ${s.logo ? `<img class="tlogo" src="${s.logo}" alt="">` : ""}
+      <div class="tid"><b>${esc(s.societe || "")}</b>${adr ? `<span>${esc(adr)}</span>` : ""}${contact ? `<span>${contact}</span>` : ""}</div>
+    </header>
+    <div class="tband"><small>Catalogue ${an}</small><h1>Nos prestations &amp; tarifs</h1>
+      <p>Des prix clairs pour imaginer votre projet : fourniture, pose et déplacement compris. Chaque jardin est unique, votre devis gratuit et détaillé vous est remis après visite.</p></div>
+    <div class="tgrid">${FORMULES.map(fiche).join("")}</div>
+    <div class="tcta"><div><b>Un projet ? Parlons-en.</b><span>Visite et devis gratuits${s.ville ? `, ${esc(s.ville)} et alentours` : ""}.</span></div>${s.tel ? `<b class="ttel">${esc(s.tel)}</b>` : ""}</div>
+    <p class="pment">Prix indicatifs TTC (TVA 20 %), hors contraintes d'accès particulières, valables pour l'année ${an}.${s.sapActif ? " Entretien de jardin : 50 % de crédit d'impôt pour les particuliers (services à la personne)." : ""}</p>
     ${legalFooter()}
   </article>`;
 }
