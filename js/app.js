@@ -656,7 +656,7 @@ async function importParLien() {
   window.addEventListener("hashchange", async () => { if (/^#(import|fournisseurs|prix|parc)=/.test(location.hash)) await importParLien(); render(); });
   const importe = await importParLien();
   // Une fois : remonte les prix trop bas avec les taux horaires enregistrés (1.15.2).
-  if (!db.settings.recalage1152 && db.catalogue.some(c => +c.pa > 0)) { const n = rendreRentable(); db.settings.recalage1152 = true; save(); if (n) setTimeout(() => toast(`${n} prix remontés pour être rentable`), 800); }
+  if (!db.settings.recalage1160 && db.catalogue.some(c => +c.pa > 0)) { const n = rendreRentable(); db.settings.recalage1160 = db.settings.recalage1152 = true; save(); if (n) setTimeout(() => toast(`${n} prix remontés pour être rentable`), 800); }
   const vide = !db.started && !db.clients.length && !db.catalogue.length;
   // Lien « …/Seve/?demo » : ouvre directement l'appli avec les exemples, seulement si elle est vide (jamais sur vos données).
   if (importe) render();

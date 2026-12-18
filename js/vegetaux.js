@@ -125,29 +125,29 @@ const VEGETAUX = VEG_BRUT.map(([f, nom, latin, infos, mots, tailles], i) => ({ i
 // Temps de plantation (h) selon la taille : fosse, plantation, tuteurage, arrosage.
 function tempsVeg(t) {
   const s = norm2(t);
-  if (/centenaire/.test(s)) return 8;
-  if (/vieux sujet/.test(s)) return 5;
-  if (/tronc 40/.test(s)) return 3;
-  if (/motte|stipe 2 m/.test(s)) return 3.5;
-  if (/tronc 60/.test(s)) return 1.8;
-  if (/demi.?tige/.test(s)) return 0.5;
-  if (/stipe 1.5|multi/.test(s)) return 2.5;
+  if (/centenaire/.test(s)) return 12;
+  if (/vieux sujet/.test(s)) return 8;
+  if (/motte|stipe 2 m/.test(s)) return 6;
+  if (/tronc 40/.test(s)) return 5;
+  if (/stipe 1.5|multi/.test(s)) return 4;
+  if (/circonference/.test(s)) return 3;
   const tige = /(\d+)\/(\d+)/.exec(s);
-  if (/tige|cepee/.test(s) && tige && +tige[1] >= 6) return +tige[1] >= 18 ? 3 : +tige[1] >= 14 ? 2 : +tige[1] >= 12 ? 1.8 : +tige[1] >= 10 ? 1.5 : 1.2;
-  if (/stipe|c70|cepee|tige c50/.test(s)) return 1.8;
-  if (/c35|c30|c25|tige|tronc|boule|haute tige/.test(s)) return 0.8;
-  if (/c15|c10|demi.?tige/.test(s)) return 0.4;
-  if (/c5|c3/.test(s)) return 0.2;
-  return 0.08; // godet
+  if (/tige|cepee/.test(s) && tige && +tige[1] >= 6) return +tige[1] >= 18 ? 5 : +tige[1] >= 14 ? 4 : 3;
+  if (/stipe|c70|cepee|tige c50|tronc 60/.test(s)) return 3;
+  if (/c35|c30|c25|boule|haute tige|demi.?tige|tige|tronc/.test(s)) return 1.5;
+  if (/c15|c10/.test(s)) return 0.75;
+  if (/c5|c3/.test(s)) return 0.3;
+  return 0.1; // godet
 }
 // Fournitures de plantation (terreau, engrais, tuteurs, attaches) selon le temps.
-const fournVeg = h => h >= 1.5 ? 25 : h >= 0.8 ? 10 : h >= 0.4 ? 4 : h >= 0.2 ? 1.5 : 0.3;
+const fournVeg = h => h >= 3 ? 25 : h >= 1.5 ? 10 : h >= 0.75 ? 4 : h >= 0.3 ? 1.5 : 0.3;
 // Prix « fourni et planté » d'une taille : { pa, temps, pu }. Le prix d'achat peut être remplacé par le tien.
 function prixVeg(v, i) {
-  const [t, base] = v.tailles[i], h = tempsVeg(t);
+  const [t, base] = v.tailles[i], hPerso = db.settings.vegH?.[`${v.id}|${i}`], h = hPerso ?? tempsVeg(t);
   const perso = db.settings.vegPa?.[`${v.id}|${i}`];
   const pa = round2((perso ?? base) + fournVeg(h));
-  return { pa, temps: h, pu: arr05(pa * (1 + margeF() / 100) + h * +(db.settings.tauxHoraire || 45)), achat: perso ?? base, perso: perso != null };
+  const taux = +(db.settings.tauxHoraire || 45);
+  return { pa, temps: h, mo: round2(h * taux), pu: arr05(pa * (1 + margeF() / 100) + h * taux), achat: perso ?? base, perso: perso != null, hPerso: hPerso != null };
 }
 const libVeg = (v, i) => `${v.nom} ${v.tailles[i][0].replace(/^./, c => c.toLowerCase())}, fourni et planté (${v.latin})`;
 function ouvrageVeg(v, i) {
@@ -181,11 +181,12 @@ function viewVegetaux(root) {
     return `<section class="card vg" style="--vc:${F.c}">
       <div class="vgh"><div><h3>${esc(v.nom)}</h3><i>${esc(v.latin)}</i></div><span class="vgf">${esc(F.lib)}</span></div>
       <p class="mut sm">${esc(v.infos)}</p>
-      <table class="t vgt"><thead><tr><th>Taille</th><th class="r hide-s">Achat HT</th><th class="r">Fourni planté HT</th><th></th></tr></thead><tbody>
-      ${v.tailles.map((t, i) => { const p = prixVeg(v, i), dans = db.catalogue.some(c => c.libelle === libVeg(v, i)); return `<tr><td>${esc(t[0])}</td>
+      <table class="t vgt"><thead><tr><th>Taille</th><th class="r hide-s">Achat HT</th><th class="r">Main-d'œuvre</th><th class="r">Fourni planté HT</th><th></th></tr></thead><tbody>
+      ${v.tailles.map((t, i) => { const p = prixVeg(v, i), dans = db.catalogue.some(c => c.libelle === libVeg(v, i)); return `<tr><td class="vgtl">${esc(t[0])}</td>
         <td class="r hide-s"><button class="vgpa" data-act="vgPa" data-id="${v.id}|${i}" title="Changer le prix d'achat">${eur(p.achat)}${p.perso ? " ✎" : ""}</button></td>
+        <td class="r"><button class="vgpa" data-act="vgH" data-id="${v.id}|${i}" title="Changer le temps de plantation">${num(p.temps, 2)} h${p.hPerso ? " ✎" : ""}</button><small class="mut" style="display:block">${eur(p.mo)}</small></td>
         <td class="r"><b>${eur(p.pu)}</b></td>
-        <td class="r">${dans ? `<span class="pill ok">Au catalogue</span>` : `<button class="chip sm" data-act="vgAdd" data-id="${v.id}|${i}">+ Catalogue</button>`}</td></tr>`; }).join("")}
+        <td class="r">${dans ? `<span class="pill ok" title="Déjà dans tes ouvrages et prix">✓</span>` : `<button class="ib sm" data-act="vgAdd" data-id="${v.id}|${i}" title="Ajouter à mes ouvrages et prix" aria-label="Ajouter à mes ouvrages et prix">${ICON.plus}</button>`}</td></tr>`; }).join("")}
       </tbody></table></section>`;
   };
   const draw = () => {
@@ -194,7 +195,7 @@ function viewVegetaux(root) {
     <div class="toolbar"><label class="search">${ICON.search}<input type="search" id="vgq" value="${esc(vgQ)}" placeholder="Olivier, cyprès, palmier, Pinus…" aria-label="Rechercher un végétal" autocomplete="off"></label></div>
     <div class="toolbar">${chips([["", "Tous"], ...Object.entries(FAM_V).map(([k, f]) => [k, f.lib])], vgFam)}</div>
     <div class="vggrid">${L.map(carte).join("") || `<p class="mut">Aucun végétal ne correspond.</p>`}</div>
-    <p class="hint">Prix d'achat pépinière indicatifs (Sud de la France, ${today().slice(0, 4)}) : touche un prix d'achat pour mettre celui de ta pépinière. Le prix fourni et planté ajoute terreau, engrais et tuteurs, ta marge de ${num(margeF())} % et le temps de plantation à ${eur(+db.settings.tauxHoraire || 45)}/h. L'assistant devis reconnaît ces végétaux : « plantation de 3 oliviers tronc 40/60 ».</p>`;
+    <p class="hint">Prix d'achat pépinière indicatifs (Sud de la France, ${today().slice(0, 4)}) : touche un prix d'achat pour mettre celui de ta pépinière. <b>Main-d'œuvre comprise</b> : le prix fourni et planté = achat + terreau, engrais et tuteurs + ta marge de ${num(margeF())} % + le temps de plantation d'un ouvrier à ${eur(+db.settings.tauxHoraire || 45)}/h (touche les heures pour les changer). Le déplacement et le carburant s'ajoutent sur le devis. L'assistant devis reconnaît ces végétaux : « plantation de 3 oliviers tronc 40/60 ».</p>`;
     const q = root.querySelector("#vgq");
     q.addEventListener("input", () => { vgQ = q.value; const pos = q.selectionStart; draw(); const n = root.querySelector("#vgq"); n.focus(); n.setSelectionRange(pos, pos); });
   };
@@ -207,6 +208,14 @@ function viewVegetaux(root) {
       const L = liste(); if (!await confirmBox("Tout ajouter ?", `Ajouter les ${L.reduce((n, v) => n + v.tailles.length, 0)} tailles de ${L.length} végétaux${vgFam ? " affichés" : ""} à tes ouvrages et prix ?`, "Ajouter")) return;
       let n = 0; for (const v of L) v.tailles.forEach((_, i) => { const c = ouvrageVeg(v, i); if (!c.id) { c.id = uid(); db.catalogue.push(c); n++; } });
       save(); toast(`${n} végétaux ajoutés`); draw();
+    },
+    vgH: async id => {
+      const [v, i] = V(id), p = prixVeg(v, i);
+      const r = await formModal(`Temps de plantation – ${v.nom} ${v.tailles[i][0]}`, [{ k: "h", label: "Heures de travail pour 1 ouvrier (fosse, plantation, tuteurage, arrosage)", type: "number", def: p.temps, req: true }], {}, { okLabel: "Enregistrer" });
+      if (!r) return;
+      (db.settings.vegH ||= {})[id] = +r.h;
+      const c = db.catalogue.find(c => c.libelle === libVeg(v, i)); if (c) { const q = prixVeg(v, i); c.temps = q.temps; c.pa = q.pa; c.pu = q.pu; }
+      save(); draw();
     },
     vgPa: async id => {
       const [v, i] = V(id), p = prixVeg(v, i);

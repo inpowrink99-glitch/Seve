@@ -23,6 +23,9 @@ function rendreRentable() {
   let n = 0;
   for (const c of db.catalogue) {
     if (c.frais || !(+c.pa > 0)) continue;
+    // Temps de travail revus : on les reporte sur l'ouvrage.
+    const b = !c.paSrc && BIBLIO.find(b => b.libelle === c.libelle); if (b && b.temps > (+c.temps || 0)) c.temps = b.temps;
+    if (c.categorie === "Végétaux") for (const v of VEGETAUX) v.tailles.forEach((_, i) => { if (libVeg(v, i) === c.libelle) { const p = prixVeg(v, i); if (p.temps > (+c.temps || 0)) { c.temps = p.temps; c.pa = p.pa; } } });
     const pc = prixConseille(c);
     if (c.pu < pc * 0.98) { c.pu = pc; n++; }
   }

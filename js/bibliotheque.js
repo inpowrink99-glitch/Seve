@@ -203,6 +203,15 @@ const BIBLIO_BRUTE = [
 ];
 // Part de fournitures dans le prix, par catégorie (pour estimer le prix d'achat).
 const PART_BIBLIO = { Entretien: 0.03, Taille: 0.02, "Évacuation": 0.35, "Création": 0.4, Plantation: 0.5, "Maçonnerie": 0.45, Arrosage: 0.45, "Clôture": 0.5, Divers: 0.3, Terrassement: 0.2, "Démolition": 0.1, Drainage: 0.45, Bois: 0.5, "Éclairage": 0.5 };
+// Temps revus (heures d'un ouvrier) : l'écart est ajouté au prix au taux de base.
+const TEMPS_REVUS = {
+  "Plantation d'arbre tige 10/12 avec tuteurage": 3, "Arbre tige 16/18 (fourniture, plantation, tuteurage)": 4.5, "Arbre fruitier demi-tige (fourniture et plantation)": 1.5,
+  "Olivier (sujet moyen, fourniture et plantation)": 5, "Olivier centenaire (grue comprise)": 16, "Palmier (stipe 1,5 m, fourniture et plantation)": 4, "Cyprès / conifère en conteneur 2 m": 1.5,
+  "Plantation d'arbuste en conteneur (fourniture comprise)": 0.4, "Arbuste gros sujet en C10 à C15": 0.75, "Plante grimpante avec support": 0.8, "Vivaces en godet (fourniture et plantation)": 0.1,
+  "Bambous en conteneur avec barrière anti-rhizome": 1.2, "Haie en conteneurs C3 (2 plants/ml)": 0.6, "Haie brise-vue persistante (1,25 m à la plantation)": 0.8, "Plantation de haie (plants en godet, 3/ml)": 0.3,
+  "Tuteurage et protection d'arbre": 0.5, "Fosse de plantation avec terre amendée (1 m³)": 2, "Taille d'olivier": 2, "Taille de fruitiers": 1, "Taille de palmier (nettoyage des palmes)": 1.5
+};
+for (const r of BIBLIO_BRUTE) { const n = TEMPS_REVUS[r[1]]; if (n != null && n > r[4]) { r[3] = Math.round((r[3] + (n - r[4]) * 45) * 2) / 2; r[4] = n; } }
 const BIBLIO = BIBLIO_BRUTE.map(([categorie, libelle, unite, pu, temps, sap, re]) => ({ categorie, libelle, unite, pu, tva: 20, temps, sap, re, pa: round2(pu * (PART_BIBLIO[categorie] ?? 0.3)) }));
 const ouvrageBiblio = b => ({ id: "", categorie: b.categorie, libelle: b.libelle, unite: b.unite, pu: puBiblio(b), pa: b.pa, tva: b.tva, temps: b.temps, sap: b.sap });
 

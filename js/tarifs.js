@@ -75,9 +75,9 @@ function trLignes(f, s, v, o) {
 }
 function trPrix(f, s, v, o) {
   const L = trLignes(f, s, v, o);
-  let ht = 0, ttc = 0, sap = 0;
-  for (const l of L) { const x = l.qte * l.c.pu, t = x * (1 + (+l.c.tva || 0) / 100); ht += x; ttc += t; if (l.c.sap) sap += t; }
-  return { L, ht, ttc, sap: f.annuel && db.settings.sapActif ? sap / 2 : 0 };
+  let ht = 0, ttc = 0, sap = 0, h = 0, mo = 0;
+  for (const l of L) { const x = l.qte * l.c.pu, t = x * (1 + (+l.c.tva || 0) / 100); ht += x; ttc += t; if (l.c.sap) sap += t; h += l.qte * (+l.c.temps || 0); mo += l.qte * (+l.c.temps || 0) * tauxDe(l.c); }
+  return { L, ht, ttc, h, mo, sap: f.annuel && db.settings.sapActif ? sap / 2 : 0 };
 }
 const uDe = (f, n) => n === 1 ? f.u.replace(/^(\w+)s\b/, "$1") : f.u;
 const arr = (x, pas = 10) => Math.round(x / pas) * pas;
@@ -96,6 +96,7 @@ function carteTarif(f) {
     <div class="trp"><b>≈ ${e0t(p.ttc)} TTC</b>${f.annuel ? ` <span>par an</span>` : ""}
       <small>${f.annuel ? `soit ${e0t(p.ttc / 12)} par mois` : `soit ${eur(p.ttc / st.s)} TTC par ${esc(f.u.replace(/s$/, ""))}`} · entre ${e0t(mn)} et ${e0t(mx)} selon le terrain</small>
       ${p.sap ? `<small class="pos">Après crédit d'impôt de 50 % : <b>${e0t(p.ttc - p.sap)}</b>${f.annuel ? ` par an, soit ${e0t((p.ttc - p.sap) / 12)} par mois` : ""}</small>` : ""}</div>
+    <p class="trmo">Main-d'œuvre comprise : <b>${num(Math.round(p.h * 2) / 2, 1)} h</b> de travail, soit ${e0t(p.mo)} HT</p>
     <details><summary>Ce qui est compris</summary><ul class="trl">${p.L.map(l => `<li>${esc(courtLib(l.c))} <span>${num(l.qte)} ${esc(l.c.unite)}</span></li>`).join("")}</ul></details>
     <div class="acts">${btnI("tdev", "Faire le devis", "quote", "primary", f.k)}</div>
   </section>`;
@@ -142,7 +143,7 @@ function catalogueTarifsHTML() {
     const mini = Math.min(...f.vars.map(([v]) => trPrix(f, f.tailles[0], v, o).ttc));
     return `<section class="tf" style="--c:${f.c || "#2f7d4a"}">
       <div class="tfh"><h2>${esc(f.nom)}</h2><span class="tfp">dès ${e0t(mini)}${f.annuel ? " / an" : ""}</span></div>
-      <p class="tfd">${esc(f.desc)}</p>
+      <p class="tfd">${esc(f.desc)}${f.annuel ? "" : ` · main-d'œuvre comprise`}</p>
       <table class="tft"><thead><tr><th></th>${f.tailles.map(n => `<th>${num(n)} ${esc(uDe(f, n))}</th>`).join("")}</tr></thead><tbody>
       ${f.vars.map(([v, lab]) => `<tr><td>${esc(f.vars.length > 1 ? lab : "Prix TTC")}</td>${f.tailles.map(n => { const p = trPrix(f, n, v, o); return `<td><b>${e0t(p.ttc)}</b>${p.sap ? `<small>soit ${e0t(p.ttc - p.sap)} après crédit d'impôt</small>` : ""}</td>`; }).join("")}</tr>`).join("")}
       </tbody></table></section>`;
@@ -153,7 +154,7 @@ function catalogueTarifsHTML() {
       <div class="tid"><b>${esc(s.societe || "")}</b>${adr ? `<span>${esc(adr)}</span>` : ""}${contact ? `<span>${contact}</span>` : ""}</div>
     </header>
     <div class="tband"><small>Catalogue ${an}</small><h1>Nos prestations &amp; tarifs</h1>
-      <p>Des prix clairs pour imaginer votre projet : fourniture, pose et déplacement compris. Chaque jardin est unique, votre devis gratuit et détaillé vous est remis après visite.</p></div>
+      <p>Des prix clairs pour imaginer votre projet : fournitures, main-d'œuvre et déplacement compris. Chaque jardin est unique, votre devis gratuit et détaillé vous est remis après visite.</p></div>
     <div class="tgrid">${FORMULES.map(fiche).join("")}</div>
     <div class="tcta"><div><b>Un projet ? Parlons-en.</b><span>Visite et devis gratuits${s.ville ? `, ${esc(s.ville)} et alentours` : ""}.</span></div>${s.tel ? `<b class="ttel">${esc(s.tel)}</b>` : ""}</div>
     <p class="pment">Prix indicatifs TTC (TVA 20 %), hors contraintes d'accès particulières, valables pour l'année ${an}.${s.sapActif ? " Entretien de jardin : 50 % de crédit d'impôt pour les particuliers (services à la personne)." : ""}</p>
