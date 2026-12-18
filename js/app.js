@@ -635,7 +635,15 @@ async function importParLien() {
     for (const [numero, date, client, titre, ttc, pastille, type, rem] of rows) {
       const p = PAST[pastille] ? pastille : "Envoyé", secteur = SECTEURS.includes(type) ? type : devinerSecteur(titre);
       const ex = numero && db.devis.find(d => d.numero === numero);
-      if (ex) { if (ex.pastille !== p || ex.secteur !== secteur) { ex.pastille = p; ex.statut = PAST[p].statut; ex.secteur = secteur; maj++; } continue; }
+      if (ex) {
+        let chg = false;
+        if (ex.pastille !== p || ex.secteur !== secteur) { ex.pastille = p; ex.statut = PAST[p].statut; ex.secteur = secteur; chg = true; }
+        // Montant changé dans l'ancien logiciel : on le reprend, seulement pour un devis repris du suivi (une seule ligne au forfait).
+        const l = ex.lignes.length === 1 && ex.lignes[0].unite === "forfait" ? ex.lignes[0] : null, pu = round2(ttc / (1 + (l?.tva ?? tva) / 100));
+        if (l && ttc && Math.abs(l.pu - pu) > 0.01) { l.pu = pu; chg = true; }
+        if (chg) maj++;
+        continue;
+      }
       nouveaux.push({ numero, date, client, objet: titre || "", statut: PAST[p].statut,
         lignes: [{ id: uid(), type: "ligne", libelle: titre || "Montant du devis (repris du suivi)", unite: "forfait", qte: 1, pu: round2(ttc / (1 + tva / 100)), tva, temps: 0, sap: false }],
         extra: { pastille: p, secteur, notes: rem || "" } });
@@ -644,7 +652,7 @@ async function importParLien() {
     db.started = true;
     const st = saveImported(nouveaux);
     save();
-    setTimeout(() => toast([st.devis ? `${st.devis} devis ajoutés` : "", maj ? `${maj} mis à jour (pastilles, secteurs)` : "", st.clients ? `${st.clients} clients créés` : ""].filter(Boolean).join(", ") || "Tout était déjà à jour"), 300);
+    setTimeout(() => toast([st.devis ? `${st.devis} devis ajoutés` : "", maj ? `${maj} mis à jour (pastilles, montants)` : "", st.clients ? `${st.clients} clients créés` : ""].filter(Boolean).join(", ") || "Tout était déjà à jour"), 300);
   } catch (e) { setTimeout(() => toast("Ce lien d'import est incomplet ou abîmé."), 300); }
   return true;
 }
