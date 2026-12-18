@@ -82,7 +82,7 @@ function carteMachine(m) {
    <div class="pkin">
     <div class="pkf">
       <div class="pkh"><b>${esc(md.nom || m.nom)}</b><span>${+m.quantite > 1 ? "×" + m.quantite : ""}</span></div>
-      <div class="pkimg">${dessinMachine(t, T.c)}<span class="pkmq">${esc(md.marque || m.marque || "")}</span></div>
+      <div class="pkimg${m.photo ? " ph" : ""}">${m.photo ? `<img src="${m.photo}" alt="Photo de la machine">` : dessinMachine(t, T.c)}${db.settings.logo ? `<img class="pklogo" src="${db.settings.logo}" alt="">` : ""}<span class="pkmq">${esc(md.marque || m.marque || "")}</span></div>
       <div class="pkty">${esc(T.lib)}${aFaire ? ` <em class="pkal">${aFaire} à changer</em>` : ""}</div>
       ${stat("Puissance", md.kw, 5, "kW")}${stat("Cylindrée", md.cyl, 80, "cm³")}${stat("Poids", md.kg, 12, "kg")}
       <p class="pkfoot">${esc(byId("equipes", m.equipeId)?.nom || "Au dépôt")}${m.compteur ? ` · ${num(m.compteur, 0)} h` : ""}<small>Passe la souris ou touche la carte pour la retourner</small></p>
@@ -93,7 +93,7 @@ function carteMachine(m) {
       ${P.length ? `<h3>Pièces d'usure</h3><ul class="pkus">${P.map(p => { const u = usurePiece(m, p); return `<li title="${esc(p[3])}"><div><b>${esc(p[1])}</b><small>toutes les ${num(p[2], 0)} h${m.compteur ? ` · ${num(u.depuis, 0)} h faites` : ""}</small></div>
         ${m.compteur ? `<i class="${u.pct >= 0.9 ? "bad" : u.pct >= 0.7 ? "warn" : ""}"><b style="width:${u.pct * 100}%"></b></i>` : ""}<button class="chip sm" data-act="pChange" data-id="${m.id}|${p[0]}">Changé</button></li>`; }).join("")}</ul>` : ""}
       <p class="mut sm">${m.compteur ? "" : "Indique les heures de la machine (« Heures ») pour suivre l'usure. "}Caractéristiques indicatives, voir la notice. Mélange 2 temps à 2 % (1:50).</p>
-      <div class="acts">${btnI("mHeures", "Heures", "clock", "sm", m.id)}${btnI("ent", "Entretien", "tool", "sm ghost", m.id)}${btnI("edit", "Modifier", "gear", "sm ghost", m.id)}</div>
+      <div class="acts">${btnI("mHeures", "Heures", "clock", "sm", m.id)}${btnI("mPhoto", m.photo ? "Photo" : "Ajouter photo", "cam", "sm ghost", m.id)}${btnI("ent", "Entretien", "tool", "sm ghost", m.id)}${btnI("edit", "Modifier", "gear", "sm ghost", m.id)}</div>
     </div>
    </div>
   </div>`;

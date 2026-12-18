@@ -763,7 +763,25 @@ const SETTINGS_FIELDS = [
   { k: "mentionsDevis", label: "Conditions imprimées sur les devis", type: "textarea" },
   { k: "mentionsFacture", label: "Mentions imprimées sur les factures", type: "textarea" }
 ];
-// Logo réduit (600 px de large au plus) et gardé sur l'appareil ; PNG pour garder la transparence.
+// Image réduite et gardée sur l'appareil ; PNG pour garder la transparence d'un logo, JPEG pour une photo.
+function reduireImage(file, w, h, jpeg) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, w / img.width, h / img.height), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL(jpeg ? "image/jpeg" : "image/png", 0.82));
+    };
+    img.onerror = ko; img.src = url;
+  });
+}
+function choisirImage(capture) {
+  return new Promise(ok => {
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; if (capture) inp.setAttribute("capture", "environment");
+    inp.onchange = () => ok(inp.files[0] || null); inp.click();
+  });
+}
 function reduireLogo(file) {
   return new Promise((ok, ko) => {
     const img = new Image(), url = URL.createObjectURL(file);

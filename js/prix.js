@@ -18,6 +18,17 @@ const prixConseille = c => {
   return arr05((+c.pa || 0) * (1 + margeF() / 100) + (+c.temps || 0) * tauxDe(c));
 };
 
+// Remonte au prix conseillé tous les ouvrages vendus trop bas (ne baisse jamais un prix). Rend le nombre modifié.
+function rendreRentable() {
+  let n = 0;
+  for (const c of db.catalogue) {
+    if (c.frais || !(+c.pa > 0)) continue;
+    const pc = prixConseille(c);
+    if (c.pu < pc * 0.98) { c.pu = pc; n++; }
+  }
+  return n;
+}
+
 // Frais de chaque chantier : déplacement et carburant, une fois par jour de travail (8 h).
 const FRAIS = [["Déplacement", "prixDeplacement", () => +(db.settings.tauxHoraire || TAUX_BASE)], ["Carburant", "prixCarburant", () => 10]];
 function ouvrageFrais(lib, k, def) {
@@ -59,8 +70,9 @@ async function importPrix(data) {
       } else maj++;
       c.pa = x.pa; c.paSrc = x.s; c.paMaj = p.d;
     }
+    const n = rendreRentable();
     save();
-    toast(`Prix fournisseurs chargés : ${maj} ouvrages mis à jour, ${ajout} ajoutés`);
+    toast(`Prix fournisseurs chargés : ${maj} mis à jour, ${ajout} ajoutés, ${n} prix remontés pour être rentable`);
     setTimeout(verifierPrix, 400);
   } catch (e) { console.error(e); toast("Lien de prix illisible : redemande-le."); }
   return true;

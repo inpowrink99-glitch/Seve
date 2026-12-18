@@ -62,6 +62,10 @@ function viewMateriel(root) {
   root.addEventListener("keydown", e => { const k = e.target.closest?.(".pk"); if (k && (e.key === "Enter" || e.key === " ") && e.target === k) { e.preventDefault(); k.click(); } });
   on(root, {
     pChange: id => { const [mid, k] = id.split("|"), m = byId("materiel", mid); m.pieces = m.pieces || {}; m.pieces[k] = +m.compteur || 0; m.entretiens = m.entretiens || []; m.entretiens.push({ id: uid(), date: today(), libelle: (USURE[typeDe(m)] || []).find(p => p[0] === k)?.[1] + " changé(e)", cout: 0 }); toast("Noté"); rerender(); },
+    mPhoto: async id => {
+      const m = byId("materiel", id), f = await choisirImage(true); if (!f) return;
+      try { m.photo = await reduireImage(f, 700, 700, true); save(); toast("Photo enregistrée"); rerender(); } catch { toast("Photo illisible"); }
+    },
     mHeures: async id => { const m = byId("materiel", id); const r = await formModal("Heures – " + m.nom, [{ k: "compteur", label: "Compteur d'heures actuel", type: "number", def: m.compteur, req: true, help: "Sur le compteur de la machine, ou une estimation (ex. 8 h par semaine en saison)." }]); if (r) { if (m.compteur === "" || m.compteur == null) { m.pieces = m.pieces || {}; for (const p of USURE[typeDe(m)] || []) if (m.pieces[p[0]] == null) m.pieces[p[0]] = +r.compteur; } m.compteur = r.compteur; rerender(); } },
     new: () => editMateriel(),
     edit: id => editMateriel(byId("materiel", id)),
