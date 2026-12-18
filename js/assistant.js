@@ -27,6 +27,14 @@ const recouvre = (a, b) => { const B = new Set(motsCles(b)); return new Set(mots
 const BORDURES = [["Bois", "Bordure bois"], ["Acier", "Bordure acier"], ["Béton", "Bordure béton"], ["Pierre", "Bordure en pierre"]];
 function trouverOuvrage(s) {
   const b = biblioPour(s);
+  // Végétal nommé (« 3 oliviers », « un pin parasol C70 ») : on prend sa taille, ou on la demande.
+  const v = vegPour(s);
+  if (v && (!b || (b.categorie === "Plantation" && b.unite === "u"))) {
+    const o = k => { const c = ouvrageVeg(v, k); return { c, base: !c.id }; };
+    const i = v.tailles.length === 1 ? 0 : tailleCitee(v, s);
+    if (i >= 0) return o(i);
+    return { choix: v.tailles.map((t, k) => [`${t[0]} · ${eur(prixVeg(v, k).pu)}`, o(k)]), q: `Quelle taille pour ${esc(v.nom.toLowerCase())} ?`, veg: v };
+  }
   if (!b && /\bbordures?\b/.test(s)) return { choix: BORDURES };
   let mien = null, ms = 0;
   for (const c of db.catalogue) { const v = recouvre(c.libelle, s); if (v > ms) { mien = c; ms = v; } }
@@ -67,6 +75,7 @@ function vocab() {
   const ajoute = t => { for (const w of norm2(t).split(/[^a-z]+/)) if (w.length >= 4) { v.add(w); if (/[sx]$/.test(w) && w.length >= 5) v.add(w.slice(0, -1)); } };
   for (const b of BIBLIO) { ajoute(b.libelle); ajoute(b.re.source.replace(/\\[a-z]/g, " ")); }
   for (const c of db.catalogue) ajoute(c.libelle);
+  for (const v of VEGETAUX) { ajoute(v.nom); ajoute(v.latin); ajoute(v.re.source.replace(/\\[a-z]/g, " ")); }
   VOCAB = [...v]; VOCAB_N = db.catalogue.length; return VOCAB;
 }
 function distance(a, b, max) { // Damerau-Levenshtein (une inversion de deux lettres compte pour une faute)
@@ -83,7 +92,7 @@ function distance(a, b, max) { // Damerau-Levenshtein (une inversion de deux let
 function corriger(t) {
   const V = vocab(), connus = new Set(V);
   return t.replace(/[a-z]{4,}/g, w => {
-    if (connus.has(w) || BIBLIO.some(b => b.re.test(w))) return w;
+    if (connus.has(w) || BIBLIO.some(b => b.re.test(w)) || VEGETAUX.some(v => v.re.test(w))) return w;
     const max = w.length >= 7 ? 2 : 1;
     let best = w, bd = max + 1;
     for (const x of V) { const dd = distance(w, x, max); if (dd < bd || (dd === bd && x[0] === w[0] && best[0] !== w[0])) { best = x; bd = dd; } }
@@ -93,6 +102,7 @@ function corriger(t) {
 const prepTexte = s => corriger(motsEnChiffres(norm2(s)).replace(/(\d)\s*,\s*(\d)/g, "$1.$2").replace(/×|\*/g, " x "));
 // Mesures trouvées dans un morceau de texte.
 function mesures(t) {
+  t = t.replace(/\b\d+\s*\/\s*\d+\b/g, " ").replace(/\bc ?\d+\b/g, " "); // tailles de végétaux (14/16, C70)
   const g = re => { const m = t.match(re); return m ? +m[1] : null; };
   const dim = t.match(new RegExp(`${N}\\s*(?:m|metres?)?\\s*(?:x|sur|par)\\s*${N}\\s*(cm|m|metres?)?`));
   let a = null, b = null;
@@ -107,7 +117,7 @@ function mesures(t) {
     long, larg, ep: epM && !(largM && largM[2] === "cm" && +largM[1] === +epM[1]) ? +epM[1] / 100 : null,
     h: g(new RegExp(`${N}\\s*(?:h|heures?)\\b`)), j: g(new RegExp(`${N}\\s*(?:j|jours?|journees?)\\b`)), t: g(new RegExp(`${N}\\s*(?:t|tonnes?)\\b`)),
     u: g(new RegExp(`${N}\\s*(?:u|unites?|arbres?|arbustes?|pieds?|plants?|souches?|sujets?|pins?|oliviers?|palmiers?|zones?|portillons?|portails?|programmateurs?|vivaces?|fruitiers?|rosiers?|bulbes?|spots?|bornes?|projecteurs?|lampes?|luminaires?|appliques?|prises?|marches?|regards?|poteaux?|piliers?|tuyeres?|turbines?|electrovannes?|bacs?|cypres|coniferes?|points? lumineux|pieces?|bancs?|pergolas?|grimpantes?|massifs?|gros sujets?)\\b`)),
-    n: g(new RegExp(`(?:^|\\s)${N}(?![\\d.])(?!\\s*(?:cm|m|h|j|t|x|%|€|euros?))`))
+    n: g(new RegExp(`(?:^|\\s)${N}(?![\\d.])(?!\\s*(?:cm|m|h|j|t|x|%|€|euros?)(?![a-z]))`))
   };
 }
 function quantite(unite, m) {
@@ -157,7 +167,7 @@ function analyserDemande(texte) {
   // texte sans ouvrage en tête : ses mesures vont au premier ouvrage
   if (blocs.length > 1 && !blocs[0].cible && !blocs[0].lib) { blocs[1].txt = blocs[0].txt + " " + blocs[1].txt; blocs.shift(); }
   const res = blocs.filter(b => b.cible && !b.cible.choix).map(b => { const m = mesures(b.txt); return { ...b.cible, qte: quantite(b.cible.c.unite, m), m, src: b.txt }; });
-  res.choix = blocs.filter(b => b.cible?.choix).map(b => ({ opts: b.cible.choix, m: mesures(b.txt), src: b.txt }));
+  res.choix = blocs.filter(b => b.cible?.choix).map(b => ({ opts: b.cible.choix, q: b.cible.q, veg: b.cible.veg, m: mesures(b.txt), src: b.txt }));
   res.inconnus = blocs.filter(b => b.lib).map(b => ({ lib: b.lib, m: mesures(b.txt), src: b.txt }));
   return res;
 }
@@ -179,7 +189,7 @@ function suggestions() {
 }
 function asEtape() {
   if (AS.choix?.length) {
-    asBot(`Quelle bordure veux-tu ?<div class="asq">${AS.choix[0].opts.map(([lab], i) => `<button class="chip" data-act="asChoix" data-id="${i}">${lab}</button>`).join("")}</div>`);
+    asBot(`${AS.choix[0].q || "Quelle bordure veux-tu ?"}<div class="asq">${AS.choix[0].opts.map(([lab], i) => `<button class="chip" data-act="asChoix" data-id="${i}">${lab}</button>`).join("")}</div>`);
     return;
   }
   if (AS.queue.length) {
@@ -209,8 +219,8 @@ function asEntree(txt) {
   if (AS.sugg.length && /^(non|pas besoin|no)\b/.test(t)) return asRepondre("Non", true);
   if (AS.queue.length && AS.propose && /^(oui|ok|pareil|idem|la meme|meme)\b/.test(t)) return asPropose(true);
   if (AS.choix?.length) {
-    const i = /bois|planche|rondin|volige|chene|pin\b/.test(t) ? 0 : /acier|metal|corten|alu/.test(t) ? 1 : /beton|ciment/.test(t) ? 2 : /pierre|pave|granit/.test(t) ? 3 : -1;
-    if (i >= 0 && !/\d/.test(t)) return asChoisir(i, true);
+    const i = AS.choix[0].veg ? tailleCitee(AS.choix[0].veg, t) : /bois|planche|rondin|volige|chene|pin\b/.test(t) ? 0 : /acier|metal|corten|alu/.test(t) ? 1 : /beton|ciment/.test(t) ? 2 : /pierre|pave|granit/.test(t) ? 3 : -1;
+    if (i >= 0 && (AS.choix[0].veg || !/\d/.test(t))) return asChoisir(i, true);
     if (i >= 0) { const x = AS.choix[0]; x.m = mesures(prepTexte(txt + " " + x.src)); return asChoisir(i, true); }
   }
   if (!AS.queue.length && AS.inconnus.length) {
@@ -257,7 +267,7 @@ function asChoisir(i, dejaEcrit) {
   const x = AS.choix?.shift(); if (!x) return;
   const [lab, prefix] = x.opts[i];
   if (!dejaEcrit) asUser(lab);
-  const o = ouvrage(prefix); if (!o) return asEtape();
+  const o = typeof prefix === "string" ? ouvrage(prefix) : prefix; if (!o) return asEtape();
   const qte = quantite(o.c.unite, x.m);
   AS.lignes.push({ c: o.c, base: o.base, qte, src: x.src, m: x.m });
   if (qte == null) AS.queue.push(AS.lignes.length - 1);

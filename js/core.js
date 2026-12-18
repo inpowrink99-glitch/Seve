@@ -1,7 +1,7 @@
 // Sève — cœur de l'appli : stockage, calculs, outils d'affichage.
 // © 2026 Sève. Tous droits réservés. Reproduction interdite sans autorisation écrite.
 "use strict";
-const APP_VERSION = "1.15.2";
+const APP_VERSION = "1.16.0";
 
 /* ---------- Stockage (IndexedDB, tout en mémoire pendant l'utilisation) ---------- */
 const DB_NAME = "seve", DB_STORE = "kv", DB_KEY = "db";
@@ -322,6 +322,7 @@ const ICON = {
   copy: ic('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   more: ic('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
   search: ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+  leaf: ic('<path d="M5 20c0-9 6-15 15-15 0 9-6 15-15 15z"/><path d="M5 20l9-9"/>'),
   euro: ic('<path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10h9M4 14h9"/>'),
   tool: ic('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.2-.6-.6-2.2z"/>'),
   box: ic('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
